@@ -181,7 +181,8 @@
 	Public theActivityName As String
 	Public thePoseKeys As List(Of Double)
 	Public theEvents As List(Of SourceMdlEvent)
-	Public theAutoLayers As List(Of SourceMdlAutoLayer)
+	' Native v2531 entries are signed four-byte sequence indices, without envelopes.
+	Public theAutoLayers As List(Of Integer)
 	Public theIkLocks As List(Of SourceMdlIkLock)
 	'NOTE: In the file, a bone weight is a 32-bit float, i.e. a Single, but is stored as Double for better writing to file.
 	Public theBoneWeights As List(Of Double)

@@ -1868,6 +1868,13 @@ Public Class SourceQcFile2531
 		'Next
 
 		Me.WriteSequenceEvents(aSequenceDesc)
+		If aSequenceDesc.theAutoLayers IsNot Nothing Then
+			For Each target As Integer In aSequenceDesc.theAutoLayers
+				Dim targetName As String = Me.theMdlFileData.theSequences(target).theName
+				If String.IsNullOrEmpty(targetName) OrElse targetName.IndexOfAny(New Char() {ChrW(34), ChrW(10), ChrW(13)}) >= 0 Then Throw New InvalidDataException("Unrepresentable v2531 autolayer name.")
+				Me.theOutputFileStreamWriter.WriteLine(vbTab & "addlayer " & ChrW(34) & targetName & ChrW(34))
+			Next
+		End If
 
 		line = vbTab
 		line += "fps "

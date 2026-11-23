@@ -626,9 +626,7 @@ Public Class SourceMdlFile2531
 					'	Me.ReadPoseKeys(seqInputFileStreamPosition, aSeqDesc)
 					'End If
 					Me.ReadEvents(seqInputFileStreamPosition, aSequence)
-					'If aSeqDesc.autoLayerCount > 0 AndAlso aSeqDesc.autoLayerOffset <> 0 Then
-					'	Me.ReadAutoLayers(seqInputFileStreamPosition, aSeqDesc)
-					'End If
+					Me.ReadAutoLayers(seqInputFileStreamPosition, aSequence)
 					'If Me.theMdlFileData.boneCount > 0 AndAlso aSeqDesc.weightOffset > 0 Then
 					'	Me.ReadMdlAnimBoneWeights(seqInputFileStreamPosition, aSeqDesc)
 					'End If
@@ -654,6 +652,26 @@ Public Class SourceMdlFile2531
 				Throw New InvalidDataException("Unable to read v2531 sequences/events.", ex)
 			End Try
 		End If
+	End Sub
+
+	' Native v2531 has only an ordered int32 sequence reference per entry.
+	Public Sub ReadAutoLayers(ByVal sequencePosition As Long, ByVal sequence As SourceMdlSequenceDesc2531)
+		sequence.theAutoLayers = New List(Of Integer)()
+		If sequence.autoLayerCount = 0 Then Return
+		Dim stream As Stream = Me.theInputFileReader.BaseStream
+		Dim start As Long = sequencePosition + CLng(sequence.autoLayerOffset)
+		If sequence.autoLayerCount < 0 OrElse sequence.autoLayerOffset = 0 OrElse start < 0 OrElse start > stream.Length OrElse CLng(sequence.autoLayerCount) > (stream.Length - start) \ 4 Then
+			Throw New InvalidDataException("Invalid v2531 autolayer table: " & sequence.theName)
+		End If
+		stream.Seek(start, SeekOrigin.Begin)
+		For index As Integer = 0 To sequence.autoLayerCount - 1
+			Dim target As Integer = Me.theInputFileReader.ReadInt32()
+			If target < 0 OrElse target >= Me.theMdlFileData.localSequenceCount Then
+				Throw New InvalidDataException("Invalid or unsupported include-library v2531 autolayer target " & target.ToString() & " in " & sequence.theName & "; a local sequence reference is required.")
+			End If
+			sequence.theAutoLayers.Add(target)
+		Next
+		If Not Me.theMdlFileData.theFileSeekLog.ContainsKey(start) Then Me.theMdlFileData.theFileSeekLog.Add(start, start + CLng(sequence.autoLayerCount) * 4 - 1, "v2531 autolayers [" & sequence.theName & "]")
 	End Sub
 
 	' v2531 uses sequence-relative 76-byte records, without a modern event-name index.
