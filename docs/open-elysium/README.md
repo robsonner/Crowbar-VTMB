@@ -4,7 +4,7 @@ Prepared: 2026-11-23. This branch is `fix/open-elysium-compatibility`, created f
 
 The canonical plan and complete agent context are in the sibling compiler checkout:
 
-`F:\GAME DEV\VTMB-SDK-2013-mine\Unofical-SDK-source-fork\docs\open-elysium\README.md`
+`F:\GAME DEV\VTMB-SDK-2013-mine\Unofical-SDK-source-fork\docs\open-elysium\OPEN_ELYSIUM_COMPATIBILITY_PLAN.md`
 
 Do not start from this navigation file alone. Read the canonical README, the selected stage brief, mandatory shared readings and the preceding handoff. If the compiler checkout is unavailable, request that context; do not reconstruct missing stage requirements from memory.
 
