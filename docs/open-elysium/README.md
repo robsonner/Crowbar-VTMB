@@ -1,5 +1,33 @@
 # Open Elysium compatibility: Crowbar entry point
 
+## Male/Glock runtime follow-up
+
+The user reported failed running/weapon poses after stage 02. The confirmed
+game-test command used the installed SDK 3.00 **stage 01B** compiler, SHA-256
+`3908f077a86af9f05b3e226795374d6650adeef42d1f699db132d3540bf3bf38`.
+The exact exported QC already contains all ordered local autolayers; its
+relevant SMD rotations independently match the original bank. Compiling the
+same unchanged input in isolation with that old executable succeeds but drops
+all 345 layers. The current stage 02 XP compiler preserves every layer and
+passes the targeted pose/flags/events/weights/clip-identity regression checks.
+
+Crowbar status for this regression: **audit-no-change**. No new export fix or
+build is required. The existing exporter must be paired with the current
+compiler; successful model compilation alone does not prove layer preservation.
+The corrected model was produced only in the workspace test directory. No
+installed SDK/game file was replaced and runtime acceptance remains failed /
+awaiting corrected-output retest.
+
+Canonical trace, evidence and handoff:
+`Unofical-SDK-source-fork/docs/open-elysium/handoffs/02-runtime-regression.md`.
+Compiler documentation commit: `3c24ea4`. Workspace reports and reproducible
+checks: `tools/open_elysium/02-autolayers/runtime-regression/RESULTS.json`.
+Source evidence is attributed to reconstructed OE source/recorded verdicts,
+separately from bounded MDL/VPK/QC/SMD reads and Python-double pose checks.
+No executable analysis or stage 03/05 implementation was performed.
+
+## Original planning entry
+
 Prepared: 2026-11-23. This branch is `fix/open-elysium-compatibility`, created from Crowbar `master` at `ba9177f9303ee752f4f0af5b41ad86f0211f3b2d` (v0.74-vtmb.5). The paired SDK branch has the same name and starts at `6cab4d12fe778fd6400f36888508aa55f4cab4c3` (0.2.4).
 
 The canonical plan and complete agent context are in the sibling compiler checkout:
