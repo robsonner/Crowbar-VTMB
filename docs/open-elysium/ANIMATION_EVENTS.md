@@ -36,6 +36,10 @@ empty/quoted/non-ASCII options, nonmonotonic ordering and one-frame clips.
 Malformed table and nonfinite cycle tests call the production reader directly.
 Evidence: workspace `tools/open_elysium/01c-animation-events/`.
 
-This fixes event preservation only. DELTA/POST/SNAP, autolayers, melee metadata
-and runtime firearm acceptance remain separate work. No game installation or
-release is implied. See the paired SDK `docs/open-elysium/handoffs/01c.md`.
+The user confirmed on 2026-11-23 that firing now works after this repair.
+This is scoped runtime acceptance of the reported firing failure; weapon,
+view mode and exact installed asset hashes were not supplied. It does not
+establish which event ID creates a projectile or damage.
+
+DELTA/POST/SNAP, autolayers and melee metadata remain separate work. No release
+is implied. See the paired SDK `docs/open-elysium/handoffs/01c.md`.
