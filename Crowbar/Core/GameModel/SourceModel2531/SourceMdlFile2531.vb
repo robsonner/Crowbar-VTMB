@@ -2683,7 +2683,7 @@ Public Class SourceMdlFile2531
 					'	anAnimation.theRotation.w = Me.theInputFileReader.ReadSingle()
 					'End If
 					'------
-					anAnimation.unknown = Me.theInputFileReader.ReadSingle()
+					anAnimation.weight = Me.theInputFileReader.ReadSingle()
 					anAnimation.theOffsets(0) = Me.theInputFileReader.ReadInt32()
 					anAnimation.theOffsets(1) = Me.theInputFileReader.ReadInt32()
 					anAnimation.theOffsets(2) = Me.theInputFileReader.ReadInt32()

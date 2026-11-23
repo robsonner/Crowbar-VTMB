@@ -19,7 +19,8 @@
 	'};
 
 	'Public flags As Integer
-	Public unknown As Double
+	' Float32 at +0; independent of the seven channel offsets.
+	Public weight As Single
 
 	Public theOffsets(6) As Integer
 	Public thePositionAnimationXValues As New List(Of SourceMdlAnimationValue2531)()

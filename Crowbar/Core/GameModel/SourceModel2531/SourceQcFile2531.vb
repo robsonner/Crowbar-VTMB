@@ -1312,6 +1312,7 @@ Public Class SourceQcFile2531
 	Public Sub WriteSequenceCommands()
 		Dim line As String = ""
 		Dim aSequence As SourceMdlSequenceDesc2531
+		Me.WriteAnimationWeightCommands()
 
 		If Me.theMdlFileData.theSequences IsNot Nothing AndAlso Me.theMdlFileData.theSequences.Count > 0 Then
 			Me.theOutputFileStreamWriter.WriteLine()
@@ -1747,6 +1748,53 @@ Public Class SourceQcFile2531
 
 #Region "Private Methods"
 
+	Private ReadOnly theWeightedAnimationNames As New Dictionary(Of Integer, String)()
+
+	Private Sub WriteAnimationWeightCommands()
+		Me.theWeightedAnimationNames.Clear()
+		If Me.theMdlFileData.theAnimationDescs Is Nothing Then Return
+		Dim usedNames As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+		If Me.theMdlFileData.theSequences IsNot Nothing Then
+			For Each sequence As SourceMdlSequenceDesc2531 In Me.theMdlFileData.theSequences
+				usedNames.Add(sequence.theName)
+			Next
+		End If
+		For index As Integer = 0 To Me.theMdlFileData.theAnimationDescs.Count - 1
+			Dim clip As SourceMdlAnimationDesc2531 = Me.theMdlFileData.theAnimationDescs(index)
+			If clip.theAnimations Is Nothing OrElse clip.theAnimations.Count <> Me.theMdlFileData.theBones.Count Then
+				Throw New InvalidDataException("Incomplete VTMB animation weight table: " & clip.theName)
+			End If
+			Dim needsWeights As Boolean = False
+			For Each record As SourceMdlAnimation2531 In clip.theAnimations
+				If Single.IsNaN(record.weight) OrElse Single.IsInfinity(record.weight) OrElse record.weight < 0 Then
+					Throw New InvalidDataException("VTMB animation weights must be finite and nonnegative: " & clip.theName)
+				End If
+				needsWeights = needsWeights OrElse record.weight <> 1.0F
+			Next
+			If Not needsWeights Then Continue For
+
+			' Explicit clip references retain different masks inside the same blend grid.
+			Dim clipName As String = "vtmb_clip_" & index.ToString(TheApp.InternalNumberFormat)
+			While usedNames.Contains(clipName)
+				clipName &= "_"
+			End While
+			usedNames.Add(clipName)
+			Me.theWeightedAnimationNames.Add(index, clipName)
+			Dim maskName As String = "vtmb_weights_" & index.ToString(TheApp.InternalNumberFormat)
+			Me.theOutputFileStreamWriter.WriteLine()
+			Me.theOutputFileStreamWriter.WriteLine("$weightlist """ & maskName & """ {")
+			For bone As Integer = 0 To clip.theAnimations.Count - 1
+				' Write every bone explicitly: inherited child weights are not lossless metadata.
+				Me.theOutputFileStreamWriter.WriteLine(vbTab & """" & Me.theMdlFileData.theBones(bone).theName & """ " & clip.theAnimations(bone).weight.ToString("R", TheApp.InternalNumberFormat))
+			Next
+			Me.theOutputFileStreamWriter.WriteLine("}")
+			clip.theSmdRelativePathFileName = SourceFileNamesModule.CreateAnimationSmdRelativePathFileName(clip.theSmdRelativePathFileName, Me.theModelName, clip.theName)
+			Dim command As String = "$animation """ & clipName & """ """ & clip.theSmdRelativePathFileName & """ fps " & clip.fps.ToString("R", TheApp.InternalNumberFormat) & " weightlist """ & maskName & """"
+			If (clip.flags And SourceMdlAnimationDesc.STUDIO_LOOPING) <> 0 Then command &= " loop"
+			Me.theOutputFileStreamWriter.WriteLine(command)
+		Next
+	End Sub
+
 	Private Sub WriteSequenceOptions(ByVal aSequenceDesc As SourceMdlSequenceDesc2531)
 		Dim line As String = ""
 		Dim anAnimDescIndex As Integer
@@ -1772,7 +1820,11 @@ Public Class SourceQcFile2531
 			anAnimationDesc.theSmdRelativePathFileName = SourceFileNamesModule.CreateAnimationSmdRelativePathFileName(anAnimationDesc.theSmdRelativePathFileName, Me.theModelName, anAnimationDesc.theName)
 			line = vbTab
 			line += """"
-			line += anAnimationDesc.theSmdRelativePathFileName
+			If Me.theWeightedAnimationNames.ContainsKey(anAnimDescIndex) Then
+				line += Me.theWeightedAnimationNames(anAnimDescIndex)
+			Else
+				line += anAnimationDesc.theSmdRelativePathFileName
+			End If
 			line += """"
 			Me.theOutputFileStreamWriter.WriteLine(line)
 		Next
