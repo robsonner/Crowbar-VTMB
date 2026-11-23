@@ -1749,6 +1749,7 @@ Public Class SourceQcFile2531
 #Region "Private Methods"
 
 	Private ReadOnly theWeightedAnimationNames As New Dictionary(Of Integer, String)()
+	Private Const VtmbBehaviorFlagMask As Integer = &H17 ' LOOPING, SNAP, DELTA, POST.
 
 	Private Sub WriteAnimationWeightCommands()
 		Me.theWeightedAnimationNames.Clear()
@@ -1771,9 +1772,7 @@ Public Class SourceQcFile2531
 				End If
 				needsWeights = needsWeights OrElse record.weight <> 1.0F
 			Next
-			If Not needsWeights Then Continue For
-
-			' Explicit clip references retain different masks inside the same blend grid.
+			' Explicit references keep clip flags independent from every sequence alias.
 			Dim clipName As String = "vtmb_clip_" & index.ToString(TheApp.InternalNumberFormat)
 			While usedNames.Contains(clipName)
 				clipName &= "_"
@@ -1782,15 +1781,19 @@ Public Class SourceQcFile2531
 			Me.theWeightedAnimationNames.Add(index, clipName)
 			Dim maskName As String = "vtmb_weights_" & index.ToString(TheApp.InternalNumberFormat)
 			Me.theOutputFileStreamWriter.WriteLine()
-			Me.theOutputFileStreamWriter.WriteLine("$weightlist """ & maskName & """ {")
-			For bone As Integer = 0 To clip.theAnimations.Count - 1
-				' Write every bone explicitly: inherited child weights are not lossless metadata.
-				Me.theOutputFileStreamWriter.WriteLine(vbTab & """" & Me.theMdlFileData.theBones(bone).theName & """ " & clip.theAnimations(bone).weight.ToString("R", TheApp.InternalNumberFormat))
-			Next
-			Me.theOutputFileStreamWriter.WriteLine("}")
+			If needsWeights Then
+				Me.theOutputFileStreamWriter.WriteLine("$weightlist """ & maskName & """ {")
+				For bone As Integer = 0 To clip.theAnimations.Count - 1
+					' Write every bone explicitly: inherited child weights are not lossless metadata.
+					Me.theOutputFileStreamWriter.WriteLine(vbTab & """" & Me.theMdlFileData.theBones(bone).theName & """ " & clip.theAnimations(bone).weight.ToString("R", TheApp.InternalNumberFormat))
+				Next
+				Me.theOutputFileStreamWriter.WriteLine("}")
+			End If
 			clip.theSmdRelativePathFileName = SourceFileNamesModule.CreateAnimationSmdRelativePathFileName(clip.theSmdRelativePathFileName, Me.theModelName, clip.theName)
-			Dim command As String = "$animation """ & clipName & """ """ & clip.theSmdRelativePathFileName & """ fps " & clip.fps.ToString("R", TheApp.InternalNumberFormat) & " weightlist """ & maskName & """"
-			If (clip.flags And SourceMdlAnimationDesc.STUDIO_LOOPING) <> 0 Then command &= " loop"
+			Dim command As String = "$animation """ & clipName & """ """ & clip.theSmdRelativePathFileName & """ fps " & clip.fps.ToString("R", TheApp.InternalNumberFormat)
+			If needsWeights Then command &= " weightlist """ & maskName & """"
+			command &= " vtmbanimflags " & (clip.flags And VtmbBehaviorFlagMask).ToString(TheApp.InternalNumberFormat)
+			Me.WriteUnsupportedBehaviorFlags(clip.flags, "animation " & clip.theName)
 			Me.theOutputFileStreamWriter.WriteLine(command)
 		Next
 	End Sub
@@ -1878,17 +1881,20 @@ Public Class SourceQcFile2531
 		line += Me.theMdlFileData.theAnimationDescs(anAnimDescIndex).fps.ToString("0.######", TheApp.InternalNumberFormat)
 		Me.theOutputFileStreamWriter.WriteLine(line)
 
-		If (aSequenceDesc.flags And SourceMdlAnimationDesc.STUDIO_LOOPING) > 0 Then
-			line = vbTab
-			line += "loop"
-			Me.theOutputFileStreamWriter.WriteLine(line)
-		End If
+		' Serialized metadata only: do not re-run loop repair or delta subtraction.
+		Me.WriteUnsupportedBehaviorFlags(aSequenceDesc.flags, "sequence " & aSequenceDesc.theName)
+		Me.theOutputFileStreamWriter.WriteLine(vbTab & "vtmbseqflags " & (aSequenceDesc.flags And VtmbBehaviorFlagMask).ToString(TheApp.InternalNumberFormat))
 
 		'If aSequenceDesc.motiontype > 0 Then
 		'	line = vbTab
 		'	line += SourceModule2531.GetMultipleControlText(aSequenceDesc.motiontype)
 		'	Me.theOutputFileStreamWriter.WriteLine(line)
 		'End If
+	End Sub
+
+	Private Sub WriteUnsupportedBehaviorFlags(ByVal flags As Integer, ByVal owner As String)
+		Dim unsupported As Integer = flags And Not VtmbBehaviorFlagMask
+		If unsupported <> 0 Then Me.theOutputFileStreamWriter.WriteLine("// WARNING: unsupported VTMB flag bits 0x" & unsupported.ToString("X8", TheApp.InternalNumberFormat) & " in " & owner & "; not exported by the behavior flag contract.")
 	End Sub
 
 	' Standard event syntax is used only when its integer frame recreates the exact
