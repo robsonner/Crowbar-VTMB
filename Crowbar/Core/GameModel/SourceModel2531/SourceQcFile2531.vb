@@ -1864,29 +1864,7 @@ Public Class SourceQcFile2531
 		'	End If
 		'Next
 
-		'If aSequenceDesc.theEvents IsNot Nothing Then
-		'	Dim frameIndex As Integer
-		'	For j As Integer = 0 To aSequenceDesc.theEvents.Count - 1
-		'		If aSequenceDesc.frameCount <= 1 Then
-		'			frameIndex = 0
-		'		Else
-		'			frameIndex = aSequenceDesc.theEvents(j).frameIndex
-		'		End If
-		'		line = vbTab
-		'		line += "{ "
-		'		line += "event "
-		'		line += aSequenceDesc.theEvents(j).eventIndex.ToString(TheApp.InternalNumberFormat)
-		'		line += " "
-		'		line += frameIndex.ToString(TheApp.InternalNumberFormat)
-		'		If aSequenceDesc.theEvents(j).theOptions <> "" Then
-		'			line += " """
-		'			line += aSequenceDesc.theEvents(j).theOptions
-		'			line += """"
-		'		End If
-		'		line += " }"
-		'		Me.theOutputFileStreamWriter.WriteLine(line)
-		'	Next
-		'End If
+		Me.WriteSequenceEvents(aSequenceDesc)
 
 		line = vbTab
 		line += "fps "
@@ -1911,6 +1889,45 @@ Public Class SourceQcFile2531
 		'	line += SourceModule2531.GetMultipleControlText(aSequenceDesc.motiontype)
 		'	Me.theOutputFileStreamWriter.WriteLine(line)
 		'End If
+	End Sub
+
+	' Standard event syntax is used only when its integer frame recreates the exact
+	' float32 cycle. The project extension preserves all other records explicitly.
+	Public Sub WriteSequenceEvents(ByVal sequence As SourceMdlSequenceDesc2531)
+		If sequence.theEvents Is Nothing OrElse sequence.theEvents.Count = 0 Then Return
+		Dim animationIndex As Integer = sequence.anim(0)(0)
+		If animationIndex < 0 OrElse animationIndex >= Me.theMdlFileData.theAnimationDescs.Count Then Throw New InvalidDataException("Invalid event timing animation index.")
+		Dim lastFrame As Integer = Me.theMdlFileData.theAnimationDescs(animationIndex).frameCount - 1
+		For Each item As SourceMdlEvent In sequence.theEvents
+			If Double.IsNaN(item.cycle) OrElse Double.IsInfinity(item.cycle) Then Throw New InvalidDataException("Nonfinite event cycle.")
+			Dim frame As Double = Math.Round(item.cycle * Math.Max(0, lastFrame))
+			Dim standard As Boolean = item.eventType = 0 AndAlso frame >= Integer.MinValue AndAlso frame <= Integer.MaxValue
+			If lastFrame > 0 Then
+				standard = standard AndAlso CDbl(CSng(CSng(frame) / CSng(lastFrame))) = item.cycle
+			Else
+				standard = standard AndAlso item.cycle = 0
+			End If
+			Dim options As New String(item.options)
+			Dim terminator As Integer = options.IndexOf(ChrW(0))
+			If terminator >= 0 Then options = options.Substring(0, terminator)
+			standard = standard AndAlso options.Length < 64
+			' The legacy event parser treats an options token starting with } as a block end.
+			If options.StartsWith("}", StringComparison.Ordinal) Then standard = False
+			For Each ch As Char In options
+				If AscW(ch) < 32 OrElse AscW(ch) > 126 OrElse ch = """"c Then standard = False
+			Next
+			Dim line As String = vbTab & "{ "
+			If standard Then
+				line &= "event " & item.eventIndex.ToString(TheApp.InternalNumberFormat) & " " & frame.ToString("0", TheApp.InternalNumberFormat) & " """ & options & """"
+			Else
+				Dim hex As New StringBuilder()
+				For Each ch As Char In options
+					hex.Append(AscW(ch).ToString("X2", TheApp.InternalNumberFormat))
+				Next
+				line &= "vtmbevent " & item.eventIndex.ToString(TheApp.InternalNumberFormat) & " " & CSng(item.cycle).ToString("R", TheApp.InternalNumberFormat) & " " & item.eventType.ToString(TheApp.InternalNumberFormat) & " """ & hex.ToString() & """"
+			End If
+			Me.theOutputFileStreamWriter.WriteLine(line & " }")
+		Next
 	End Sub
 
 	Private Sub WriteSequenceBlendInfo(ByVal aSequenceDesc As SourceMdlSequenceDesc2531, ByVal blendWidth As Integer, ByVal blendHeight As Integer)

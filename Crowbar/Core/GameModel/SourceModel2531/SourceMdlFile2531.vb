@@ -471,6 +471,8 @@ Public Class SourceMdlFile2531
 	End Sub
 
 	Public Sub ReadSequences()
+		Dim length As Long = Me.theInputFileReader.BaseStream.Length
+		If Me.theMdlFileData.localSequenceCount < 0 OrElse Me.theMdlFileData.localSequenceOffset < 0 OrElse Me.theMdlFileData.localSequenceOffset > length OrElse CLng(Me.theMdlFileData.localSequenceCount) > (length - Me.theMdlFileData.localSequenceOffset) \ 764 Then Throw New InvalidDataException("Invalid v2531 sequence table.")
 		If Me.theMdlFileData.localSequenceCount > 0 Then
 			Dim seqInputFileStreamPosition As Long
 			Dim inputFileStreamPosition As Long
@@ -623,9 +625,7 @@ Public Class SourceMdlFile2531
 					'If (aSeqDesc.groupSize(0) > 1 OrElse aSeqDesc.groupSize(1) > 1) AndAlso aSeqDesc.poseKeyOffset <> 0 Then
 					'	Me.ReadPoseKeys(seqInputFileStreamPosition, aSeqDesc)
 					'End If
-					'If aSeqDesc.eventCount > 0 AndAlso aSeqDesc.eventOffset <> 0 Then
-					'	Me.ReadEvents(seqInputFileStreamPosition, aSeqDesc)
-					'End If
+					Me.ReadEvents(seqInputFileStreamPosition, aSequence)
 					'If aSeqDesc.autoLayerCount > 0 AndAlso aSeqDesc.autoLayerOffset <> 0 Then
 					'	Me.ReadAutoLayers(seqInputFileStreamPosition, aSeqDesc)
 					'End If
@@ -651,9 +651,40 @@ Public Class SourceMdlFile2531
 				'fileOffsetEnd = Me.theInputFileReader.BaseStream.Position - 1
 				'Me.theMdlFileData.theFileSeekLog.Add(fileOffsetStart, fileOffsetEnd, "theMdlFileData.theSequenceDescs")
 			Catch ex As Exception
-				Dim debug As Integer = 4242
+				Throw New InvalidDataException("Unable to read v2531 sequences/events.", ex)
 			End Try
 		End If
+	End Sub
+
+	' v2531 uses sequence-relative 76-byte records, without a modern event-name index.
+	Public Sub ReadEvents(ByVal sequencePosition As Long, ByVal sequence As SourceMdlSequenceDesc2531)
+		Const stride As Long = 76
+		If sequence.eventCount = 0 Then
+			sequence.theEvents = New List(Of SourceMdlEvent)()
+			Return
+		End If
+		Dim stream As Stream = Me.theInputFileReader.BaseStream
+		Dim start As Long = sequencePosition + CLng(sequence.eventOffset)
+		If sequence.eventCount < 0 OrElse (sequence.eventCount > 0 AndAlso sequence.eventOffset <= 0) OrElse start < 0 OrElse start > stream.Length OrElse CLng(sequence.eventCount) > (stream.Length - start) \ stride Then
+			Throw New InvalidDataException("Invalid v2531 event table: " + sequence.theName)
+		End If
+		Dim events As New List(Of SourceMdlEvent)(sequence.eventCount)
+		stream.Seek(start, SeekOrigin.Begin)
+		For index As Integer = 0 To sequence.eventCount - 1
+			Dim item As New SourceMdlEvent()
+			item.cycle = Me.theInputFileReader.ReadSingle()
+			If Double.IsNaN(item.cycle) OrElse Double.IsInfinity(item.cycle) Then Throw New InvalidDataException("Nonfinite v2531 event cycle.")
+			item.eventIndex = Me.theInputFileReader.ReadInt32()
+			item.eventType = Me.theInputFileReader.ReadInt32()
+			Dim bytes As Byte() = Me.theInputFileReader.ReadBytes(64)
+			If bytes.Length <> 64 Then Throw New EndOfStreamException("Truncated v2531 event options.")
+			For j As Integer = 0 To 63
+				item.options(j) = ChrW(bytes(j))
+			Next
+			events.Add(item)
+		Next
+		sequence.theEvents = events
+		If events.Count > 0 AndAlso Not Me.theMdlFileData.theFileSeekLog.ContainsKey(start) Then Me.theMdlFileData.theFileSeekLog.Add(start, start + events.Count * stride - 1, "v2531 events [" + sequence.theName + "]")
 	End Sub
 
 	Public Sub ReadLocalAnimationDescs()
