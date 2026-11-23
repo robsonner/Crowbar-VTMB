@@ -2,6 +2,12 @@
 
 ## Male/Glock runtime follow-up
 
+Acceptance update, 2026-11-23: the user confirms that the corrected male/Glock
+result now looks good in game. The reported visual regression is closed within
+that retest's scope; broader weapon/female/include acceptance is not implied.
+Compiler acceptance record: `74b1af5`. Earlier failed/pending text below records
+the diagnostic state before this confirmation. Crowbar remains audit-no-change.
+
 The user reported failed running/weapon poses after stage 02. The confirmed
 game-test command used the installed SDK 3.00 **stage 01B** compiler, SHA-256
 `3908f077a86af9f05b3e226795374d6650adeef42d1f699db132d3540bf3bf38`.
