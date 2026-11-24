@@ -1232,6 +1232,17 @@ Public Class SourceQcFile2531
 
 		Dim wroteHeader As Boolean = False
 		For Each aBone As SourceMdlBone2531 In Me.theMdlFileData.theBones
+			' Disk usage is authored input to include/ancestor propagation at load.
+			' Preserve only 0xFFFC; procedural and split rotation have separate contracts.
+			Dim usageCommand As String = "$vtmbboneusage "
+			If TheApp.Settings.DecompileQcUseMixedCaseForKeywordsIsChecked Then
+				usageCommand = "$VTMBBoneUsage "
+			End If
+			If Not wroteHeader Then
+				Me.theOutputFileStreamWriter.WriteLine()
+				wroteHeader = True
+			End If
+			Me.theOutputFileStreamWriter.WriteLine(usageCommand + """" + aBone.theName + """ 0x" + (aBone.flags And &HFFFC).ToString("X4", TheApp.InternalNumberFormat))
 			' Preserve the MDL split-inheritance bit; never infer it from bone names or positions.
 			If (aBone.flags And &H2) = 0 Then
 				Continue For
