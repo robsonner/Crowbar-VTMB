@@ -1280,6 +1280,8 @@ Public Class SourceMdlFile2531
 
 				'fileOffsetEnd = Me.theInputFileReader.BaseStream.Position - 1
 				'Me.theMdlFileData.theFileSeekLog.Add(fileOffsetStart, fileOffsetEnd, "theMdlFileData.theBodyParts")
+			Catch ex As InvalidDataException
+				Throw
 			Catch ex As Exception
 				Dim debug As Integer = 4242
 			End Try
@@ -1964,6 +1966,8 @@ Public Class SourceMdlFile2531
 				'Me.theMdlFileData.theFileSeekLog.Add(fileOffsetStart, fileOffsetEnd, "aBodyPart.theModels")
 
 				'Me.theMdlFileData.theFileSeekLog.LogToEndAndAlignToNextStart(Me.theInputFileReader, fileOffsetEnd, 4, "aBodyPart.theModels alignment")
+			Catch ex As InvalidDataException
+				Throw
 			Catch ex As Exception
 				Dim debug As Integer = 4242
 			End Try
@@ -2157,7 +2161,7 @@ Public Class SourceMdlFile2531
 
 					inputFileStreamPosition = Me.theInputFileReader.BaseStream.Position
 
-					If aMesh.flexCount > 0 AndAlso aMesh.flexOffset <> 0 Then
+					If aMesh.flexCount <> 0 Then
 						Me.ReadFlexes(meshInputFileStreamPosition, aMesh)
 					End If
 
@@ -2168,13 +2172,28 @@ Public Class SourceMdlFile2531
 				'Me.theMdlFileData.theFileSeekLog.Add(fileOffsetStart, fileOffsetEnd, "aModel.theMeshes")
 
 				'Me.theMdlFileData.theFileSeekLog.LogToEndAndAlignToNextStart(Me.theInputFileReader, fileOffsetEnd, 32, "aModel.theMeshes alignment")
+			Catch ex As InvalidDataException
+				Throw
 			Catch ex As Exception
 				Dim debug As Integer = 4242
 			End Try
 		End If
 	End Sub
 
+	Private Sub CheckFlexSpan(ByVal start As Long, ByVal count As Integer, ByVal stride As Integer)
+		Dim length As Long = Me.theInputFileReader.BaseStream.Length
+		If count < 0 OrElse start < 0 OrElse start > length OrElse CLng(count) > (length - start) \ stride Then
+			Throw New InvalidDataException("Invalid v2531 flex table span.")
+		End If
+	End Sub
+
 	Private Sub ReadFlexes(ByVal meshInputFileStreamPosition As Long, ByVal aMesh As SourceMdlMesh2531)
+		If aMesh.flexCount < 0 OrElse (aMesh.flexCount > 0 AndAlso aMesh.flexOffset = 0) Then Throw New InvalidDataException("Invalid v2531 flex count/offset.")
+		If aMesh.flexCount = 0 Then
+			aMesh.theFlexes = New List(Of SourceMdlFlex2531)()
+			Return
+		End If
+		Me.CheckFlexSpan(meshInputFileStreamPosition + aMesh.flexOffset, aMesh.flexCount, 32)
 		aMesh.theFlexes = New List(Of SourceMdlFlex2531)(aMesh.flexCount)
 		Dim flexInputFileStreamPosition As Long
 		Dim inputFileStreamPosition As Long
@@ -2203,14 +2222,17 @@ Public Class SourceMdlFile2531
 				aFlex.vertOffset = Me.theInputFileReader.ReadInt32()
 				aFlex.vertAnimType = Me.theInputFileReader.ReadInt16()
 				aFlex.unused1E = Me.theInputFileReader.ReadInt16()
+				If aFlex.flexDescIndex < 0 OrElse aFlex.flexDescIndex >= Me.theMdlFileData.flexDescCount Then Throw New InvalidDataException("Invalid v2531 flex descriptor index.")
+				For Each target As Double In New Double() {aFlex.target0, aFlex.target1, aFlex.target2, aFlex.target3}
+					If Double.IsNaN(target) OrElse Double.IsInfinity(target) Then Throw New InvalidDataException("Non-finite v2531 flex target.")
+				Next
+				If aFlex.vertCount < 0 OrElse (aFlex.vertCount > 0 AndAlso aFlex.vertOffset = 0) Then Throw New InvalidDataException("Invalid v2531 flex vertex count/offset.")
 
 				aMesh.theFlexes.Add(aFlex)
 
 				inputFileStreamPosition = Me.theInputFileReader.BaseStream.Position
 
-				If aFlex.vertCount > 0 AndAlso aFlex.vertOffset <> 0 Then
-					Me.ReadVertAnims(flexInputFileStreamPosition, aFlex)
-				End If
+				Me.ReadVertAnims(flexInputFileStreamPosition, aFlex, aMesh.vertexCount)
 
 				Me.theInputFileReader.BaseStream.Seek(inputFileStreamPosition, SeekOrigin.Begin)
 			Next
@@ -2220,7 +2242,8 @@ Public Class SourceMdlFile2531
 
 			'Me.theMdlFileData.theFileSeekLog.LogToEndAndAlignToNextStart(Me.theInputFileReader, fileOffsetEnd, 4, "aMesh.theFlexes alignment")
 		Catch ex As Exception
-			Dim debug As Integer = 4242
+			aMesh.theFlexes = Nothing
+			Throw New InvalidDataException("Unable to read v2531 flexes.", ex)
 		End Try
 	End Sub
 
@@ -2228,19 +2251,21 @@ Public Class SourceMdlFile2531
 		Return x.index.CompareTo(y.index)
 	End Function
 
-	Private Sub ReadVertAnims(ByVal flexInputFileStreamPosition As Long, ByVal aFlex As SourceMdlFlex2531)
+	Private Sub ReadVertAnims(ByVal flexInputFileStreamPosition As Long, ByVal aFlex As SourceMdlFlex2531, ByVal meshVertexCount As Integer)
 		Dim fileOffsetStart As Long
 		Dim fileOffsetEnd As Long
 		'Dim fileOffsetStart2 As Long
 		'Dim fileOffsetEnd2 As Long
 
 		Try
-			Me.theInputFileReader.BaseStream.Seek(flexInputFileStreamPosition + aFlex.vertOffset, SeekOrigin.Begin)
-			fileOffsetStart = Me.theInputFileReader.BaseStream.Position
-
 			If aFlex.vertAnimType <> SourceMdlFlex2531.VERTANIM_TYPE_FULL AndAlso aFlex.vertAnimType <> SourceMdlFlex2531.VERTANIM_TYPE_PACKED Then
 				Throw New InvalidDataException("Unknown v2531 flex vertex animation type " + aFlex.vertAnimType.ToString() + ".")
 			End If
+			aFlex.theVertAnims = New List(Of SourceMdlVertAnim2531)()
+			If aFlex.vertCount = 0 Then Return
+			Me.CheckFlexSpan(flexInputFileStreamPosition + aFlex.vertOffset, aFlex.vertCount, If(aFlex.vertAnimType = 0, 20, 8))
+			Me.theInputFileReader.BaseStream.Seek(flexInputFileStreamPosition + aFlex.vertOffset, SeekOrigin.Begin)
+			fileOffsetStart = Me.theInputFileReader.BaseStream.Position
 
 			Dim aVertAnim As SourceMdlVertAnim2531
 			aFlex.theVertAnims = New List(Of SourceMdlVertAnim2531)(aFlex.vertCount)
@@ -2248,6 +2273,7 @@ Public Class SourceMdlFile2531
 				aVertAnim = New SourceMdlVertAnim2531()
 
 				aVertAnim.index = Me.theInputFileReader.ReadUInt16()
+				If aVertAnim.index >= meshVertexCount Then Throw New InvalidDataException("Invalid mesh-relative v2531 flex vertex index.")
 				If aFlex.vertAnimType = SourceMdlFlex2531.VERTANIM_TYPE_FULL Then
 					Me.theInputFileReader.ReadInt16()
 					aVertAnim.delta.x = Me.theInputFileReader.ReadSingle()
@@ -2269,6 +2295,9 @@ Public Class SourceMdlFile2531
 					aVertAnim.delta.z = positionDirection.z * positionLength
 				End If
 
+				For Each value As Double In New Double() {aVertAnim.delta.x, aVertAnim.delta.y, aVertAnim.delta.z}
+					If Double.IsNaN(value) OrElse Double.IsInfinity(value) Then Throw New InvalidDataException("Non-finite v2531 flex displacement.")
+				Next
 				Dim normalDirection As SourceVector = SourceNormalTables2531.FineDirectionFromByteOffset(aVertAnim.normalDeltaDirection)
 				Dim normalLength As Double = aVertAnim.normalDeltaLength / 255.0R * SourceMdlVertAnim2531.NormalDeltaRange
 				aVertAnim.nDelta.x = normalDirection.x * normalLength
@@ -2285,7 +2314,8 @@ Public Class SourceMdlFile2531
 
 			Me.theMdlFileData.theFileSeekLog.LogToEndAndAlignToNextStart(Me.theInputFileReader, fileOffsetEnd, 4, "aFlex.theVertAnims alignment")
 		Catch ex As Exception
-			Dim debug As Integer = 4242
+			aFlex.theVertAnims = Nothing
+			Throw New InvalidDataException("Unable to read v2531 flex vertex animations.", ex)
 		End Try
 	End Sub
 

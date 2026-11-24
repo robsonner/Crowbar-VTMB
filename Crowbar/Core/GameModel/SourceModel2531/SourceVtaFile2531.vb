@@ -154,14 +154,18 @@ Public Class SourceVtaFile2531
 				line += aFlexFrame.flexDescription
 				Me.theOutputFileStreamWriter.WriteLine(line)
 
+				Dim vertices As New SortedDictionary(Of Integer, SourceVector())()
 				For x As Integer = 0 To aFlexFrame.flexes.Count - 1
-					Me.WriteVertexAnimLines(aFlexFrame.flexes(x), aFlexFrame.bodyAndMeshVertexIndexStarts(x))
+					Me.AccumulateVertexAnims(aFlexFrame.flexes(x), aFlexFrame.bodyAndMeshVertexIndexStarts(x), vertices)
+				Next
+				For Each entry As KeyValuePair(Of Integer, SourceVector()) In vertices
+					Me.WriteVertexAnimLine(entry.Key, entry.Value(0), entry.Value(1))
 				Next
 
 				timeIndex += 1
 			Next
 		Catch ex As Exception
-			Dim debug As Integer = 4242
+			Throw New InvalidDataException("Unable to export v2531 flex frames.", ex)
 		End Try
 
 		line = "end"
@@ -176,14 +180,12 @@ Public Class SourceVtaFile2531
 
 #Region "Private Methods"
 
-	Private Sub WriteVertexAnimLines(ByVal aFlex As SourceMdlFlex2531, ByVal bodyAndMeshVertexIndexStart As Integer)
-		Dim line As String
+	Private Sub AccumulateVertexAnims(ByVal aFlex As SourceMdlFlex2531, ByVal bodyAndMeshVertexIndexStart As Integer, ByVal vertices As SortedDictionary(Of Integer, SourceVector()))
 		Dim vertexIndex As Integer
 		Dim position As SourceVector
 		Dim normal As SourceVector
 		Dim aBodyModel As SourceMdlModel2531
 
-		Try
 			aBodyModel = Me.theMdlFileData.theBodyParts(0).theModels(0)
 
 			For i As Integer = 0 To aFlex.theVertAnims.Count - 1
@@ -193,15 +195,23 @@ Public Class SourceVtaFile2531
 				' The engine adds the decoded deltas, scaled by the flex weight, to
 				' the base position and normal without renormalizing.
 				vertexIndex = aVertAnim.index + bodyAndMeshVertexIndexStart
-				position = aBodyModel.GetVertexPosition(vertexIndex)
-				normal = aBodyModel.GetVertexNormal(vertexIndex)
+				If vertexIndex < 0 OrElse vertexIndex >= aBodyModel.GetVertexCount() Then Throw New InvalidDataException("Invalid v2531 VTA vertex index.")
+				If Not vertices.ContainsKey(vertexIndex) Then
+					vertices.Add(vertexIndex, New SourceVector() {aBodyModel.GetVertexPosition(vertexIndex), aBodyModel.GetVertexNormal(vertexIndex)})
+				End If
+				position = vertices(vertexIndex)(0)
+				normal = vertices(vertexIndex)(1)
 				position.x += aVertAnim.delta.x
 				position.y += aVertAnim.delta.y
 				position.z += aVertAnim.delta.z
 				normal.x += aVertAnim.nDelta.x
 				normal.y += aVertAnim.nDelta.y
 				normal.z += aVertAnim.nDelta.z
+			Next
+	End Sub
 
+	Private Sub WriteVertexAnimLine(ByVal vertexIndex As Integer, ByVal position As SourceVector, ByVal normal As SourceVector)
+		Dim line As String
 				line = "    "
 				line += vertexIndex.ToString(TheApp.InternalNumberFormat)
 				line += " "
@@ -217,10 +227,6 @@ Public Class SourceVtaFile2531
 				line += " "
 				line += normal.z.ToString("0.000000", TheApp.InternalNumberFormat)
 				Me.theOutputFileStreamWriter.WriteLine(line)
-			Next
-		Catch ex As Exception
-			Dim debug As Integer = 4242
-		End Try
 	End Sub
 
 #End Region
