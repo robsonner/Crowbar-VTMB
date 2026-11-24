@@ -1,5 +1,11 @@
 # Native v2531 sequence melee metadata
 
+Acceptance update (2026-11-24): the user confirms that the corrected knife
+works after the compiler's contact-bone usage repair and requests local commits.
+The reported heavy-attack failure is closed within that retest scope; pending
+statements below are historical. No further Crowbar code change was required
+for usage derivation from the correctly exported contact identities.
+
 ## Contract and evidence
 
 `vtmbmelee 1 { ... }` is a project QC extension, not recovered Troika syntax.
@@ -116,6 +122,13 @@ These are implemented source bodies, not merely declarations. They do not
 establish complete runtime acceptance or explain every raw marker.
 
 ## Known boundary
+
+2026-11-24 update: the inherited selection-bit loss below is resolved offline
+by stage 01B's selection-mask follow-up. See the sibling compiler repository's
+`docs/open-elysium/handoffs/01b-selection-flags.md` and workspace
+`tools/open_elysium/01b-selection-flags/RESULTS.json`. Fresh full flags and all
+knife melee fields match. Knife gameplay remains pending. The paragraph below
+records the original stage 03 boundary.
 
 Melee fields round-trip on the audited `knife` bank, but four sequences already
 lose the separately authored sequence selection bit `0x200` under the prior

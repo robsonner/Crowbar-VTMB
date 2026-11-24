@@ -1750,6 +1750,7 @@ Public Class SourceQcFile2531
 
 	Private ReadOnly theWeightedAnimationNames As New Dictionary(Of Integer, String)()
 	Private Const VtmbBehaviorFlagMask As Integer = &H17 ' LOOPING, SNAP, DELTA, POST.
+	Private Const VtmbSequenceFlagMask As Integer = &H317 ' Behavior plus caller-gated selection bits 0x100/0x200.
 
 	Private Sub WriteAnimationWeightCommands()
 		Me.theWeightedAnimationNames.Clear()
@@ -1793,7 +1794,7 @@ Public Class SourceQcFile2531
 			Dim command As String = "$animation """ & clipName & """ """ & clip.theSmdRelativePathFileName & """ fps " & clip.fps.ToString("R", TheApp.InternalNumberFormat)
 			If needsWeights Then command &= " weightlist """ & maskName & """"
 			command &= " vtmbanimflags " & (clip.flags And VtmbBehaviorFlagMask).ToString(TheApp.InternalNumberFormat)
-			Me.WriteUnsupportedBehaviorFlags(clip.flags, "animation " & clip.theName)
+			Me.WriteUnsupportedBehaviorFlags(clip.flags, "animation " & clip.theName, VtmbBehaviorFlagMask)
 			Me.theOutputFileStreamWriter.WriteLine(command)
 		Next
 	End Sub
@@ -1890,8 +1891,8 @@ Public Class SourceQcFile2531
 		Me.theOutputFileStreamWriter.WriteLine(line)
 
 		' Serialized metadata only: do not re-run loop repair or delta subtraction.
-		Me.WriteUnsupportedBehaviorFlags(aSequenceDesc.flags, "sequence " & aSequenceDesc.theName)
-		Me.theOutputFileStreamWriter.WriteLine(vbTab & "vtmbseqflags " & (aSequenceDesc.flags And VtmbBehaviorFlagMask).ToString(TheApp.InternalNumberFormat))
+		Me.WriteUnsupportedBehaviorFlags(aSequenceDesc.flags, "sequence " & aSequenceDesc.theName, VtmbSequenceFlagMask)
+		Me.theOutputFileStreamWriter.WriteLine(vbTab & "vtmbseqflags " & (aSequenceDesc.flags And VtmbSequenceFlagMask).ToString(TheApp.InternalNumberFormat))
 
 		'If aSequenceDesc.motiontype > 0 Then
 		'	line = vbTab
@@ -1900,8 +1901,8 @@ Public Class SourceQcFile2531
 		'End If
 	End Sub
 
-	Private Sub WriteUnsupportedBehaviorFlags(ByVal flags As Integer, ByVal owner As String)
-		Dim unsupported As Integer = flags And Not VtmbBehaviorFlagMask
+	Private Sub WriteUnsupportedBehaviorFlags(ByVal flags As Integer, ByVal owner As String, ByVal mask As Integer)
+		Dim unsupported As Integer = flags And Not mask
 		If unsupported <> 0 Then Me.theOutputFileStreamWriter.WriteLine("// WARNING: unsupported VTMB flag bits 0x" & unsupported.ToString("X8", TheApp.InternalNumberFormat) & " in " & owner & "; not exported by the behavior flag contract.")
 	End Sub
 
