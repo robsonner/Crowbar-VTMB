@@ -1,5 +1,21 @@
 # Open Elysium compatibility: Crowbar entry point
 
+## Stage 03: melee metadata
+
+Implemented with scoped user acceptance (2026-11-24). The user reports that
+the result looks good and authorized committing the changes. Exact tested
+weapon/model hashes and a per-action checklist were not supplied; broader
+melee acceptance and the known knife limitation remain separate. Bounded melee
+readers and explicit `vtmbmelee 1` export now retain contact geometry, ordered
+reaction names, range/buttons, combo fields and raw authored markers. See
+[MELEE_METADATA.md](MELEE_METADATA.md) and the compiler repository's canonical
+`docs/open-elysium/handoffs/03.md`. Both product builds pass; targeted metadata
+round trips pass on male fists, knife, sledgehammer and move_and_ranged plus
+two authored rigs. The prior behavior-flag contract still drops selection bit
+0x200 from four knife sequences; that whole-bank check correctly fails and is
+recorded separately. The agent did not run the game or deploy files. Local
+commits are authorized; no push or publication is authorized.
+
 ## Male/Glock runtime follow-up
 
 Acceptance update, 2026-11-23: the user confirms that the corrected male/Glock

@@ -1868,6 +1868,7 @@ Public Class SourceQcFile2531
 		'Next
 
 		Me.WriteSequenceEvents(aSequenceDesc)
+		Me.WriteSequenceMelee(aSequenceDesc)
 		If aSequenceDesc.theAutoLayers IsNot Nothing Then
 			For Each target As Integer In aSequenceDesc.theAutoLayers
 				Dim targetName As String = Me.theMdlFileData.theSequences(target).theName
@@ -2209,6 +2210,69 @@ Public Class SourceQcFile2531
 #End Region
 
 #Region "Data"
+
+	Private Function MeleeNumber(ByVal value As Single) As String
+		Return value.ToString("R", Globalization.CultureInfo.InvariantCulture)
+	End Function
+
+	Private Function MeleeQuoted(ByVal value As String) As String
+		For Each ch As Char In value
+			If AscW(ch) < 32 OrElse AscW(ch) > 126 OrElse ch = ChrW(34) Then Throw New InvalidDataException("Unrepresentable v2531 melee QC name.")
+		Next
+		Return ChrW(34) & value & ChrW(34)
+	End Function
+
+	Private Sub WriteSequenceMelee(ByVal sequence As SourceMdlSequenceDesc2531)
+		Dim m As SourceMdlMelee2531 = sequence.theMelee
+		If m Is Nothing Then Return
+		Dim w As StreamWriter = Me.theOutputFileStreamWriter
+		w.WriteLine(vbTab & "vtmbmelee 1 {")
+		w.WriteLine(vbTab & vbTab & "words " & m.words(0).ToString(Globalization.CultureInfo.InvariantCulture) & " " & m.words(1).ToString(Globalization.CultureInfo.InvariantCulture))
+		w.WriteLine(vbTab & vbTab & "range " & MeleeNumber(m.range(0)) & " " & MeleeNumber(m.range(1)))
+		w.WriteLine(vbTab & vbTab & "buttons " & m.buttons.ToString(Globalization.CultureInfo.InvariantCulture))
+		w.WriteLine(vbTab & vbTab & "combo " & MeleeNumber(m.combo(0)) & " " & MeleeNumber(m.combo(1)) & " " & MeleeNumber(m.combo(2)))
+		For i As Integer = 0 To 3
+			Dim line As String = vbTab & vbTab & "name " & i.ToString() & " "
+			If m.names(i) Is Nothing Then
+				line &= "absent " & m.sentinels(i).ToString(Globalization.CultureInfo.InvariantCulture)
+			Else
+				line &= "present " & MeleeQuoted(m.names(i))
+			End If
+			w.WriteLine(line)
+		Next
+		For Each box As Single() In m.boxes
+			Dim line As String = vbTab & vbTab & "box"
+			For Each value As Single In box
+				line &= " " & MeleeNumber(value)
+			Next
+			w.WriteLine(line)
+		Next
+		For Each c As SourceMdlMeleeContact2531 In m.contacts
+			w.WriteLine(vbTab & vbTab & "contact {")
+			w.WriteLine(vbTab & vbTab & vbTab & "window " & MeleeNumber(c.window(0)) & " " & MeleeNumber(c.window(1)))
+			w.WriteLine(vbTab & vbTab & vbTab & "bone " & MeleeQuoted(Me.theMdlFileData.theBones(c.bone).theName))
+			Dim segment As String = vbTab & vbTab & vbTab & "segment"
+			For Each value As Single In c.segment
+				segment &= " " & MeleeNumber(value)
+			Next
+			w.WriteLine(segment)
+			w.WriteLine(vbTab & vbTab & vbTab & "marker " & c.marker.ToString(Globalization.CultureInfo.InvariantCulture))
+			Dim markers As String = vbTab & vbTab & vbTab & "bytes"
+			For Each value As Byte In c.markers
+				markers &= " " & value.ToString()
+			Next
+			w.WriteLine(markers)
+			For bucket As Integer = 0 To 3
+				Dim line As String = vbTab & vbTab & vbTab & "bucket " & bucket.ToString() & " " & c.counts(bucket).ToString(Globalization.CultureInfo.InvariantCulture)
+				For j As Integer = 0 To Math.Abs(c.counts(bucket)) - 1
+					line &= " " & MeleeQuoted(c.names(bucket, j))
+				Next
+				w.WriteLine(line)
+			Next
+			w.WriteLine(vbTab & vbTab & "}")
+		Next
+		w.WriteLine(vbTab & "}")
+	End Sub
 
 	Private theOutputFileStreamWriter As StreamWriter
 	Private theMdlFileData As SourceMdlFileData2531

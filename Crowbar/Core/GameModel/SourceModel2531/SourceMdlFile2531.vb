@@ -627,6 +627,7 @@ Public Class SourceMdlFile2531
 					'End If
 					Me.ReadEvents(seqInputFileStreamPosition, aSequence)
 					Me.ReadAutoLayers(seqInputFileStreamPosition, aSequence)
+					Me.ReadMelee(seqInputFileStreamPosition, aSequence)
 					'If Me.theMdlFileData.boneCount > 0 AndAlso aSeqDesc.weightOffset > 0 Then
 					'	Me.ReadMdlAnimBoneWeights(seqInputFileStreamPosition, aSeqDesc)
 					'End If
@@ -652,6 +653,120 @@ Public Class SourceMdlFile2531
 				Throw New InvalidDataException("Unable to read v2531 sequences/events.", ex)
 			End Try
 		End If
+	End Sub
+
+	Private Function MeleeSpan(ByVal base As Long, ByVal offset As Integer, ByVal count As Integer, ByVal stride As Integer) As Long
+		If count = 0 Then Return base ' An unused offset is not dereferenced.
+		Dim start As Long = base + CLng(offset)
+		Dim length As Long = Me.theInputFileReader.BaseStream.Length
+		If count < 0 OrElse start < 0 OrElse start > length OrElse CLng(count) > (length - start) \ stride OrElse (count > 0 AndAlso offset = 0) Then Throw New InvalidDataException("Invalid v2531 melee table.")
+		Return start
+	End Function
+
+	Private Function MeleeFloat() As Single
+		Dim value As Single = Me.theInputFileReader.ReadSingle()
+		If Single.IsNaN(value) OrElse Single.IsInfinity(value) Then Throw New InvalidDataException("Non-finite v2531 melee value.")
+		Return value
+	End Function
+
+	Private Function MeleeString(ByVal base As Long, ByVal offset As Integer) As String
+		Dim start As Long = base + CLng(offset)
+		Dim stream As Stream = Me.theInputFileReader.BaseStream
+		If start < 0 OrElse start >= stream.Length Then Throw New InvalidDataException("Invalid v2531 melee string offset.")
+		stream.Seek(start, SeekOrigin.Begin)
+		Dim value As New System.Text.StringBuilder()
+		While stream.Position < stream.Length
+			Dim b As Byte = Me.theInputFileReader.ReadByte()
+			If b = 0 Then Return value.ToString()
+			If b < 32 OrElse b > 126 OrElse b = 34 Then Throw New InvalidDataException("Unrepresentable v2531 melee QC string.")
+			value.Append(ChrW(b))
+			If value.Length >= 1024 Then Throw New InvalidDataException("v2531 melee string exceeds the QC token limit.")
+		End While
+		Throw New InvalidDataException("Unterminated v2531 melee string.")
+	End Function
+
+	Public Sub ReadMelee(ByVal sequencePosition As Long, ByVal sequence As SourceMdlSequenceDesc2531)
+		Dim r As BinaryReader = Me.theInputFileReader
+		' Older workspace compilers emitted a completely empty metadata tail.
+		' Preserve that absence rather than interpreting zero offsets as names.
+		r.BaseStream.Seek(sequencePosition + 692, SeekOrigin.Begin)
+		Dim tail As Byte() = r.ReadBytes(72)
+		If tail.Length <> 72 Then Throw New InvalidDataException("Truncated v2531 melee metadata.")
+		Dim empty As Boolean = True
+		For Each value As Byte In tail
+			If value <> 0 Then empty = False
+		Next
+		If empty Then
+			sequence.theMelee = Nothing
+			Return
+		End If
+		Dim m As New SourceMdlMelee2531()
+		r.BaseStream.Seek(sequencePosition + 692, SeekOrigin.Begin)
+		For i As Integer = 0 To 1
+			m.words(i) = r.ReadInt32()
+		Next
+		Dim boxCount As Integer = r.ReadInt32(), boxOffset As Integer = r.ReadInt32()
+		Dim contactCount As Integer = r.ReadInt32(), contactOffset As Integer = r.ReadInt32()
+		For i As Integer = 0 To 1
+			m.range(i) = MeleeFloat()
+		Next
+		m.buttons = r.ReadInt32()
+		r.ReadInt32() ' Runtime-resolved dodge activity.
+		Dim offsets(3) As Integer
+		offsets(0) = r.ReadInt32()
+		r.ReadInt32() ' Runtime-resolved block reaction activity.
+		offsets(1) = r.ReadInt32()
+		offsets(2) = r.ReadInt32()
+		offsets(3) = r.ReadInt32()
+		For i As Integer = 0 To 2
+			m.combo(i) = MeleeFloat()
+		Next
+		For i As Integer = 0 To 3
+			If offsets(i) < 0 Then
+				m.sentinels(i) = offsets(i)
+			Else
+				m.names(i) = MeleeString(sequencePosition, offsets(i))
+			End If
+		Next
+		Dim start As Long = MeleeSpan(sequencePosition, boxOffset, boxCount, 24)
+		r.BaseStream.Seek(start, SeekOrigin.Begin)
+		For i As Integer = 0 To boxCount - 1
+			Dim values(5) As Single
+			For j As Integer = 0 To 5
+				values(j) = MeleeFloat()
+			Next
+			m.boxes.Add(values)
+		Next
+		start = MeleeSpan(sequencePosition, contactOffset, contactCount, 188)
+		For i As Integer = 0 To contactCount - 1
+			Dim p As Long = start + CLng(i) * 188
+			r.BaseStream.Seek(p, SeekOrigin.Begin)
+			Dim c As New SourceMdlMeleeContact2531()
+			c.window(0) = MeleeFloat() : c.window(1) = MeleeFloat()
+			c.bone = r.ReadInt32()
+			If c.bone < 0 OrElse c.bone >= Me.theMdlFileData.boneCount Then Throw New InvalidDataException("Invalid v2531 melee contact bone.")
+			For j As Integer = 0 To 5
+				c.segment(j) = MeleeFloat()
+			Next
+			c.marker = r.ReadInt32()
+			For j As Integer = 0 To 3
+				c.counts(j) = r.ReadInt32()
+				If c.counts(j) < -4 OrElse c.counts(j) > 4 Then Throw New InvalidDataException("Invalid v2531 melee bucket count.")
+			Next
+			r.BaseStream.Seek(p + 184, SeekOrigin.Begin)
+			For j As Integer = 0 To 3
+				c.markers(j) = r.ReadByte()
+			Next
+			For bucket As Integer = 0 To 3
+				For j As Integer = 0 To Math.Abs(c.counts(bucket)) - 1
+					r.BaseStream.Seek(p + 120 + (bucket * 4 + j) * 4, SeekOrigin.Begin)
+					Dim relative As Integer = r.ReadInt32()
+					c.names(bucket, j) = MeleeString(p, relative)
+				Next
+			Next
+			m.contacts.Add(c)
+		Next
+		sequence.theMelee = m
 	End Sub
 
 	' Native v2531 has only an ordered int32 sequence reference per entry.

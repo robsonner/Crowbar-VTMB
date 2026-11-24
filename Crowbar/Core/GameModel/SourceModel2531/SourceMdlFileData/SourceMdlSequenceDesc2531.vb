@@ -183,6 +183,7 @@
 	Public theEvents As List(Of SourceMdlEvent)
 	' Native v2531 entries are signed four-byte sequence indices, without envelopes.
 	Public theAutoLayers As List(Of Integer)
+	Public theMelee As SourceMdlMelee2531
 	Public theIkLocks As List(Of SourceMdlIkLock)
 	'NOTE: In the file, a bone weight is a 32-bit float, i.e. a Single, but is stored as Double for better writing to file.
 	Public theBoneWeights As List(Of Double)
@@ -193,4 +194,26 @@
 
 	Public theBoneWeightsAreDefault As Boolean
 
+End Class
+
+' Versioned authored metadata; process-local activity IDs are deliberately absent.
+Public Class SourceMdlMelee2531
+	Public words(1) As Integer
+	Public range(1) As Single
+	Public buttons As Integer
+	Public combo(2) As Single
+	Public names(3) As String
+	Public sentinels(3) As Integer
+	Public boxes As New List(Of Single())()
+	Public contacts As New List(Of SourceMdlMeleeContact2531)()
+End Class
+
+Public Class SourceMdlMeleeContact2531
+	Public window(1) As Single
+	Public bone As Integer
+	Public segment(5) As Single
+	Public marker As Integer
+	Public counts(3) As Integer
+	Public names(3, 3) As String
+	Public markers(3) As Byte
 End Class
