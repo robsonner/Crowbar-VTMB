@@ -21,6 +21,7 @@ Public Class SourceMdlFile2531
 #Region "Methods"
 
 	Public Sub ReadMdlHeader()
+		If Me.theInputFileReader.BaseStream.Length - Me.theInputFileReader.BaseStream.Position < 424 Then Throw New InvalidDataException("Truncated v2531 MDL header.")
 		'Dim inputFileStreamPosition As Long
 		Dim fileOffsetStart As Long
 		Dim fileOffsetEnd As Long
@@ -136,7 +137,22 @@ Public Class SourceMdlFile2531
 		'End If
 	End Sub
 
+	' Structural bounds only: retail rendering capacities must not cap inspection.
+	Private Sub CheckTableSpan(ByVal tableBase As Long, ByVal relativeOffset As Integer, ByVal count As Integer, ByVal stride As Integer, ByVal scope As String)
+		Dim length As Long = Me.theInputFileReader.BaseStream.Length
+		If count < 0 Then Throw New InvalidDataException(scope & ": negative count " & count.ToString())
+		If count = 0 Then Return ' Unused offsets need not point at allocated data.
+		If tableBase < 0 OrElse tableBase > length OrElse relativeOffset <= 0 OrElse CLng(relativeOffset) > length - tableBase Then
+			Throw New InvalidDataException(scope & ": invalid offset " & relativeOffset.ToString())
+		End If
+		Dim start As Long = tableBase + CLng(relativeOffset)
+		If CLng(count) > (length - start) \ stride Then
+			Throw New InvalidDataException(scope & ": count " & count.ToString() & ", stride " & stride.ToString() & " exceeds file range")
+		End If
+	End Sub
+
 	Public Sub ReadBones()
+		Me.CheckTableSpan(0, Me.theMdlFileData.boneOffset, Me.theMdlFileData.boneCount, 160, "MDL bone table")
 		If Me.theMdlFileData.boneCount > 0 Then
 			Dim boneInputFileStreamPosition As Long
 			Dim inputFileStreamPosition As Long
@@ -261,6 +277,8 @@ Public Class SourceMdlFile2531
 				'Me.theMdlFileData.theFileSeekLog.Add(fileOffsetStart, fileOffsetEnd, "theMdlFileData.theBones")
 
 				'Me.theMdlFileData.theFileSeekLog.LogToEndAndAlignToNextStart(Me.theInputFileReader, fileOffsetEnd, 4, "theMdlFileData.theBones alignment")
+			Catch ex As InvalidDataException
+				Throw
 			Catch ex As Exception
 				Dim debug As Integer = 4242
 			End Try
@@ -1224,6 +1242,7 @@ Public Class SourceMdlFile2531
 	End Sub
 
 	Public Sub ReadBodyParts()
+		Me.CheckTableSpan(0, Me.theMdlFileData.bodyPartOffset, Me.theMdlFileData.bodyPartCount, 16, "MDL bodyparts")
 		If Me.theMdlFileData.bodyPartCount > 0 Then
 			Dim bodyPartInputFileStreamPosition As Long
 			Dim inputFileStreamPosition As Long
@@ -1883,6 +1902,7 @@ Public Class SourceMdlFile2531
 	End Sub
 
 	Private Sub ReadModels(ByVal bodyPartInputFileStreamPosition As Long, ByVal aBodyPart As SourceMdlBodyPart2531)
+		Me.CheckTableSpan(bodyPartInputFileStreamPosition, aBodyPart.modelOffset, aBodyPart.modelCount, 224, "MDL models")
 		If aBodyPart.modelCount > 0 Then
 			Dim modelInputFileStreamPosition As Long
 			Dim inputFileStreamPosition As Long
@@ -1934,6 +1954,8 @@ Public Class SourceMdlFile2531
 					aModel.unknown02Count = Me.theInputFileReader.ReadInt32()
 					aModel.unknown02Offset = Me.theInputFileReader.ReadInt32()
 
+					If aModel.vertexListType < 0 OrElse aModel.vertexListType > 2 Then Throw New InvalidDataException("Unknown v2531 vertex storage type.")
+					If aModel.vertexCount < 0 Then Throw New InvalidDataException("Negative v2531 model vertex count.")
 					aBodyPart.theModels.Add(aModel)
 
 					fileOffsetEnd = Me.theInputFileReader.BaseStream.Position - 1
@@ -2077,6 +2099,7 @@ Public Class SourceMdlFile2531
 	End Sub
 
 	Private Sub ReadMeshes(ByVal modelInputFileStreamPosition As Long, ByVal aModel As SourceMdlModel2531)
+		Me.CheckTableSpan(modelInputFileStreamPosition, aModel.meshOffset, aModel.meshCount, 60, "MDL meshes")
 		If aModel.meshCount > 0 AndAlso aModel.meshOffset <> 0 Then
 			Dim meshInputFileStreamPosition As Long
 			Dim inputFileStreamPosition As Long
@@ -2099,6 +2122,9 @@ Public Class SourceMdlFile2531
 					aMesh.modelOffset = Me.theInputFileReader.ReadInt32()
 					aMesh.vertexCount = Me.theInputFileReader.ReadInt32()
 					aMesh.vertexIndexStart = Me.theInputFileReader.ReadInt32()
+					If aMesh.vertexCount < 0 OrElse aMesh.vertexIndexStart < 0 OrElse aMesh.vertexIndexStart > aModel.vertexCount OrElse aMesh.vertexCount > aModel.vertexCount - aMesh.vertexIndexStart Then
+						Throw New InvalidDataException("v2531 mesh vertex range exceeds its model.")
+					End If
 					aMesh.flexCount = Me.theInputFileReader.ReadInt32()
 					aMesh.flexOffset = Me.theInputFileReader.ReadInt32()
 
@@ -2359,6 +2385,7 @@ Public Class SourceMdlFile2531
 	End Sub
 
 	Private Sub ReadVertexesType0(ByVal modelInputFileStreamPosition As Long, ByVal aModel As SourceMdlModel2531)
+		Me.CheckTableSpan(modelInputFileStreamPosition, aModel.vertexOffset, aModel.vertexCount, 44, "MDL Type0 vertices")
 		If aModel.vertexCount > 0 Then
 			'Dim hitboxInputFileStreamPosition As Long
 			'Dim inputFileStreamPosition As Long
@@ -2409,6 +2436,8 @@ Public Class SourceMdlFile2531
 				Me.theMdlFileData.theFileSeekLog.Add(fileOffsetStart, fileOffsetEnd, "aModel.theVertexesType0 " + aModel.theVertexesType0.Count.ToString())
 
 				'Me.theMdlFileData.theFileSeekLog.LogToEndAndAlignToNextStart(Me.theInputFileReader, fileOffsetEnd, 4, "aHitboxSet.theHitboxes alignment")
+			Catch ex As InvalidDataException
+				Throw
 			Catch ex As Exception
 				Dim debug As Integer = 4242
 			End Try
@@ -2416,6 +2445,7 @@ Public Class SourceMdlFile2531
 	End Sub
 
 	Private Sub ReadVertexesType1(ByVal modelInputFileStreamPosition As Long, ByVal aModel As SourceMdlModel2531)
+		Me.CheckTableSpan(modelInputFileStreamPosition, aModel.vertexOffset, aModel.vertexCount, 12, "MDL Type1 vertices")
 		If aModel.vertexCount > 0 Then
 			Dim fileOffsetStart As Long
 			Dim fileOffsetEnd As Long
@@ -2444,6 +2474,8 @@ Public Class SourceMdlFile2531
 				Me.theMdlFileData.theFileSeekLog.Add(fileOffsetStart, fileOffsetEnd, "aModel.theVertexesType1 " + aModel.theVertexesType1.Count.ToString())
 
 				'Me.theMdlFileData.theFileSeekLog.LogToEndAndAlignToNextStart(Me.theInputFileReader, fileOffsetEnd, 4, "aHitboxSet.theHitboxes alignment")
+			Catch ex As InvalidDataException
+				Throw
 			Catch ex As Exception
 				Dim debug As Integer = 4242
 			End Try
@@ -2451,6 +2483,7 @@ Public Class SourceMdlFile2531
 	End Sub
 
 	Private Sub ReadVertexesType2(ByVal modelInputFileStreamPosition As Long, ByVal aModel As SourceMdlModel2531)
+		Me.CheckTableSpan(modelInputFileStreamPosition, aModel.vertexOffset, aModel.vertexCount, 8, "MDL Type2 vertices")
 		If aModel.vertexCount > 0 Then
 			'Dim hitboxInputFileStreamPosition As Long
 			'Dim inputFileStreamPosition As Long
@@ -2490,6 +2523,8 @@ Public Class SourceMdlFile2531
 				Me.theMdlFileData.theFileSeekLog.Add(fileOffsetStart, fileOffsetEnd, "aModel.theVertexesType2 " + aModel.theVertexesType2.Count.ToString())
 
 				'Me.theMdlFileData.theFileSeekLog.LogToEndAndAlignToNextStart(Me.theInputFileReader, fileOffsetEnd, 4, "aHitboxSet.theHitboxes alignment")
+			Catch ex As InvalidDataException
+				Throw
 			Catch ex As Exception
 				Dim debug As Integer = 4242
 			End Try
@@ -2497,6 +2532,7 @@ Public Class SourceMdlFile2531
 	End Sub
 
 	Private Sub ReadTangents(ByVal modelInputFileStreamPosition As Long, ByVal aModel As SourceMdlModel2531)
+		Me.CheckTableSpan(modelInputFileStreamPosition, aModel.tangentOffset, aModel.vertexCount, 16, "MDL tangents")
 		If aModel.vertexCount > 0 Then
 			'Dim hitboxInputFileStreamPosition As Long
 			'Dim inputFileStreamPosition As Long
@@ -2534,6 +2570,8 @@ Public Class SourceMdlFile2531
 				Me.theMdlFileData.theFileSeekLog.Add(fileOffsetStart, fileOffsetEnd, "aModel.theTangents " + aModel.theTangents.Count.ToString())
 
 				'Me.theMdlFileData.theFileSeekLog.LogToEndAndAlignToNextStart(Me.theInputFileReader, fileOffsetEnd, 4, "aHitboxSet.theHitboxes alignment")
+			Catch ex As InvalidDataException
+				Throw
 			Catch ex As Exception
 				Dim debug As Integer = 4242
 			End Try

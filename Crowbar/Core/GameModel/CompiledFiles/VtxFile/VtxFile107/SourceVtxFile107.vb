@@ -1,4 +1,4 @@
-﻿Imports System.IO
+Imports System.IO
 
 Public Class SourceVtxFile107
 
@@ -16,6 +16,7 @@ Public Class SourceVtxFile107
 #Region "Methods"
 
 	Public Sub ReadSourceVtxHeader()
+		If Me.theInputFileReader.BaseStream.Length - Me.theInputFileReader.BaseStream.Position < 36 Then Throw New InvalidDataException("Truncated VTX107 header.")
 		'Dim inputFileStreamPosition As Long
 		Dim fileOffsetStart As Long
 		Dim fileOffsetEnd As Long
@@ -44,7 +45,22 @@ Public Class SourceVtxFile107
 		Me.theVtxFileData.theFileSeekLog.Add(fileOffsetStart, fileOffsetEnd, "VTX File Header (Actual version: " + Me.theVtxFileData.version.ToString() + "; override version: 107)")
 	End Sub
 
+	' Structural bounds only: retail rendering capacities must not cap inspection.
+	Private Sub CheckTableSpan(ByVal tableBase As Long, ByVal relativeOffset As Integer, ByVal count As Integer, ByVal stride As Integer, ByVal scope As String)
+		Dim length As Long = Me.theInputFileReader.BaseStream.Length
+		If count < 0 Then Throw New InvalidDataException(scope & ": negative count " & count.ToString())
+		If count = 0 Then Return ' Unused offsets need not point at allocated data.
+		If tableBase < 0 OrElse tableBase > length OrElse relativeOffset <= 0 OrElse CLng(relativeOffset) > length - tableBase Then
+			Throw New InvalidDataException(scope & ": invalid offset " & relativeOffset.ToString())
+		End If
+		Dim start As Long = tableBase + CLng(relativeOffset)
+		If CLng(count) > (length - start) \ stride Then
+			Throw New InvalidDataException(scope & ": count " & count.ToString() & ", stride " & stride.ToString() & " exceeds file range")
+		End If
+	End Sub
+
 	Public Sub ReadSourceVtxBodyParts()
+		Me.CheckTableSpan(0, Me.theVtxFileData.bodyPartOffset, Me.theVtxFileData.bodyPartCount, 8, "VTX bodyparts")
 		If Me.theVtxFileData.bodyPartCount > 0 Then
 			''NOTE: Stuff that is part of determining vtx strip group size.
 			'Me.theFirstMeshWithStripGroups = Nothing
@@ -83,6 +99,8 @@ Public Class SourceVtxFile107
 
 					Me.theInputFileReader.BaseStream.Seek(inputFileStreamPosition, SeekOrigin.Begin)
 				Next
+			Catch ex As InvalidDataException
+				Throw
 			Catch ex As Exception
 				Dim debug As Integer = 4242
 			End Try
@@ -98,6 +116,7 @@ Public Class SourceVtxFile107
 #Region "Private Methods"
 
 	Private Sub ReadSourceVtxModels(ByVal bodyPartInputFileStreamPosition As Long, ByVal aBodyPart As SourceVtxBodyPart107)
+		Me.CheckTableSpan(bodyPartInputFileStreamPosition, aBodyPart.modelOffset, aBodyPart.modelCount, 8, "VTX models")
 		If aBodyPart.modelCount > 0 AndAlso aBodyPart.modelOffset <> 0 Then
 			Dim modelInputFileStreamPosition As Long
 			Dim inputFileStreamPosition As Long
@@ -129,6 +148,8 @@ Public Class SourceVtxFile107
 
 					Me.theInputFileReader.BaseStream.Seek(inputFileStreamPosition, SeekOrigin.Begin)
 				Next
+			Catch ex As InvalidDataException
+				Throw
 			Catch ex As Exception
 				Dim debug As Integer = 4242
 			End Try
@@ -136,6 +157,7 @@ Public Class SourceVtxFile107
 	End Sub
 
 	Private Sub ReadSourceVtxModelLods(ByVal modelInputFileStreamPosition As Long, ByVal aModel As SourceVtxModel107)
+		Me.CheckTableSpan(modelInputFileStreamPosition, aModel.lodOffset, aModel.lodCount, 12, "VTX LODs")
 		If aModel.lodCount > 0 AndAlso aModel.lodOffset <> 0 Then
 			Dim modelLodInputFileStreamPosition As Long
 			Dim inputFileStreamPosition As Long
@@ -168,6 +190,8 @@ Public Class SourceVtxFile107
 
 					Me.theInputFileReader.BaseStream.Seek(inputFileStreamPosition, SeekOrigin.Begin)
 				Next
+			Catch ex As InvalidDataException
+				Throw
 			Catch ex As Exception
 				Dim debug As Integer = 4242
 			End Try
@@ -175,6 +199,7 @@ Public Class SourceVtxFile107
 	End Sub
 
 	Private Sub ReadSourceVtxMeshes(ByVal modelLodInputFileStreamPosition As Long, ByVal aModelLod As SourceVtxModelLod107)
+		Me.CheckTableSpan(modelLodInputFileStreamPosition, aModelLod.meshOffset, aModelLod.meshCount, 8, "VTX meshes")
 		If aModelLod.meshCount > 0 AndAlso aModelLod.meshOffset <> 0 Then
 			Dim meshInputFileStreamPosition As Long
 			Dim inputFileStreamPosition As Long
@@ -208,6 +233,7 @@ Public Class SourceVtxFile107
 
 					inputFileStreamPosition = Me.theInputFileReader.BaseStream.Position
 
+					Me.CheckTableSpan(meshInputFileStreamPosition, aMesh.stripGroupOffset, aMesh.stripGroupCount, 20, "VTX strip groups")
 					If aMesh.stripGroupCount > 0 AndAlso aMesh.stripGroupOffset <> 0 Then
 						'If Me.theFirstMeshWithStripGroups Is Nothing Then
 						'	Me.theFirstMeshWithStripGroups = aMesh
@@ -233,6 +259,8 @@ Public Class SourceVtxFile107
 
 					Me.theInputFileReader.BaseStream.Seek(inputFileStreamPosition, SeekOrigin.Begin)
 				Next
+			Catch ex As InvalidDataException
+				Throw
 			Catch ex As Exception
 				Dim debug As Integer = 4242
 			End Try
@@ -269,6 +297,7 @@ Public Class SourceVtxFile107
 	'End Sub
 
 	Private Sub ReadSourceVtxStripGroups(ByVal meshInputFileStreamPosition As Long, ByVal aMesh As SourceVtxMesh107)
+		Me.CheckTableSpan(meshInputFileStreamPosition, aMesh.stripGroupOffset, aMesh.stripGroupCount, 20, "VTX strip groups")
 		Dim stripGroupInputFileStreamPosition As Long
 		Dim inputFileStreamPosition As Long
 		Dim fileOffsetStart As Long
@@ -301,6 +330,9 @@ Public Class SourceVtxFile107
 
 				inputFileStreamPosition = Me.theInputFileReader.BaseStream.Position
 
+				Me.CheckTableSpan(stripGroupInputFileStreamPosition, aStripGroup.vertexOffset, aStripGroup.vertexCount, If((aStripGroup.flags And SourceVtxStripGroup107.STRIPGROUP_USES_STATIC_PROP_VERTEXES) <> 0, 2, 12), "VTX group vertices")
+				Me.CheckTableSpan(stripGroupInputFileStreamPosition, aStripGroup.indexOffset, aStripGroup.indexCount, 2, "VTX group indices")
+				Me.CheckTableSpan(stripGroupInputFileStreamPosition, aStripGroup.stripOffset, aStripGroup.stripCount, 16, "VTX group strips")
 				If aStripGroup.vertexCount > 0 AndAlso aStripGroup.vertexOffset <> 0 Then
 					If (aStripGroup.flags And SourceVtxStripGroup107.STRIPGROUP_USES_STATIC_PROP_VERTEXES) > 0 Then
 						Me.ReadSourceVtxVertexesForStaticProp(stripGroupInputFileStreamPosition, aStripGroup)
@@ -317,12 +349,15 @@ Public Class SourceVtxFile107
 
 				Me.theInputFileReader.BaseStream.Seek(inputFileStreamPosition, SeekOrigin.Begin)
 			Next
+		Catch ex As InvalidDataException
+			Throw
 		Catch ex As Exception
 			Dim debug As Integer = 4242
 		End Try
 	End Sub
 
 	Private Sub ReadSourceVtxVertexesForStaticProp(ByVal stripGroupInputFileStreamPosition As Long, ByVal aStripGroup As SourceVtxStripGroup107)
+		Me.CheckTableSpan(stripGroupInputFileStreamPosition, aStripGroup.vertexOffset, aStripGroup.vertexCount, 2, "VTX compact vertices")
 		'Dim modelInputFileStreamPosition As Long
 		'Dim inputFileStreamPosition As Long
 		Dim fileOffsetStart As Long
@@ -354,12 +389,15 @@ Public Class SourceVtxFile107
 
 			fileOffsetEnd = Me.theInputFileReader.BaseStream.Position - 1
 			Me.theVtxFileData.theFileSeekLog.Add(fileOffsetStart, fileOffsetEnd, "aStripGroup.theVtxVertexesForStaticProp " + aStripGroup.theVtxVertexesForStaticProp.Count.ToString())
+		Catch ex As InvalidDataException
+			Throw
 		Catch ex As Exception
 			Dim debug As Integer = 4242
 		End Try
 	End Sub
 
 	Private Sub ReadSourceVtxVertexes(ByVal stripGroupInputFileStreamPosition As Long, ByVal aStripGroup As SourceVtxStripGroup107)
+		Me.CheckTableSpan(stripGroupInputFileStreamPosition, aStripGroup.vertexOffset, aStripGroup.vertexCount, 12, "VTX vertices")
 		'Dim modelInputFileStreamPosition As Long
 		'Dim inputFileStreamPosition As Long
 		Dim fileOffsetStart As Long
@@ -396,12 +434,15 @@ Public Class SourceVtxFile107
 
 			fileOffsetEnd = Me.theInputFileReader.BaseStream.Position - 1
 			Me.theVtxFileData.theFileSeekLog.Add(fileOffsetStart, fileOffsetEnd, "aStripGroup.theVtxVertexes " + aStripGroup.theVtxVertexes.Count.ToString())
+		Catch ex As InvalidDataException
+			Throw
 		Catch ex As Exception
 			Dim debug As Integer = 4242
 		End Try
 	End Sub
 
 	Private Sub ReadSourceVtxIndexes(ByVal stripGroupInputFileStreamPosition As Long, ByVal aStripGroup As SourceVtxStripGroup107)
+		Me.CheckTableSpan(stripGroupInputFileStreamPosition, aStripGroup.indexOffset, aStripGroup.indexCount, 2, "VTX indices")
 		'Dim modelInputFileStreamPosition As Long
 		'Dim inputFileStreamPosition As Long
 		Dim fileOffsetStart As Long
@@ -420,6 +461,7 @@ Public Class SourceVtxFile107
 				Dim anIndex As UShort
 
 				anIndex = Me.theInputFileReader.ReadUInt16()
+				If anIndex >= aStripGroup.vertexCount Then Throw New InvalidDataException("VTX index exceeds its strip-group vertex count.")
 
 				aStripGroup.theVtxIndexes.Add(anIndex)
 
@@ -437,12 +479,15 @@ Public Class SourceVtxFile107
 
 			fileOffsetEnd = Me.theInputFileReader.BaseStream.Position - 1
 			Me.theVtxFileData.theFileSeekLog.Add(fileOffsetStart, fileOffsetEnd, "aStripGroup.theVtxIndexes " + aStripGroup.theVtxIndexes.Count.ToString())
+		Catch ex As InvalidDataException
+			Throw
 		Catch ex As Exception
 			Dim debug As Integer = 4242
 		End Try
 	End Sub
 
 	Private Sub ReadSourceVtxStrips(ByVal stripGroupInputFileStreamPosition As Long, ByVal aStripGroup As SourceVtxStripGroup107)
+		Me.CheckTableSpan(stripGroupInputFileStreamPosition, aStripGroup.stripOffset, aStripGroup.stripCount, 16, "VTX strips")
 		Dim stripInputFileStreamPosition As Long
 		Dim inputFileStreamPosition As Long
 		Dim fileOffsetStart As Long
@@ -469,6 +514,10 @@ Public Class SourceVtxFile107
 				aStrip.flags = Me.theInputFileReader.ReadByte()
 				aStrip.boneStateChangeCount = Me.theInputFileReader.ReadInt16()
 				aStrip.boneStateChangeOffset = Me.theInputFileReader.ReadInt32()
+				If aStrip.indexCount < 0 OrElse aStrip.indexMeshIndex < 0 OrElse aStrip.indexMeshIndex > aStripGroup.indexCount OrElse aStrip.indexCount > aStripGroup.indexCount - aStrip.indexMeshIndex Then
+					Throw New InvalidDataException("VTX strip index range exceeds its strip group.")
+				End If
+				Me.CheckTableSpan(stripInputFileStreamPosition, aStrip.boneStateChangeOffset, aStrip.boneStateChangeCount, 4, "VTX bone state changes")
 
 				aStripGroup.theVtxStrips.Add(aStrip)
 
@@ -486,6 +535,8 @@ Public Class SourceVtxFile107
 
 			fileOffsetEnd = Me.theInputFileReader.BaseStream.Position - 1
 			Me.theVtxFileData.theFileSeekLog.Add(fileOffsetStart, fileOffsetEnd, "aStripGroup.theVtxStrips " + aStripGroup.theVtxStrips.Count.ToString())
+		Catch ex As InvalidDataException
+			Throw
 		Catch ex As Exception
 			'NOTE: It can reach here if Crowbar is still trying to figure out if the extra 8 bytes are needed.
 			Dim debug As Integer = 4242
@@ -493,6 +544,7 @@ Public Class SourceVtxFile107
 	End Sub
 
 	Private Sub ReadSourceVtxBoneStateChanges(ByVal stripInputFileStreamPosition As Long, ByVal aStrip As SourceVtxStrip107)
+		Me.CheckTableSpan(stripInputFileStreamPosition, aStrip.boneStateChangeOffset, aStrip.boneStateChangeCount, 4, "VTX bone state changes")
 		'Dim modelInputFileStreamPosition As Long
 		'Dim inputFileStreamPosition As Long
 		Dim fileOffsetStart As Long
@@ -525,6 +577,8 @@ Public Class SourceVtxFile107
 
 			fileOffsetEnd = Me.theInputFileReader.BaseStream.Position - 1
 			Me.theVtxFileData.theFileSeekLog.Add(fileOffsetStart, fileOffsetEnd, "aStrip.theVtxBoneStateChanges " + aStrip.theVtxBoneStateChanges.Count.ToString())
+		Catch ex As InvalidDataException
+			Throw
 		Catch ex As Exception
 			'NOTE: It can reach here if Crowbar is still trying to figure out if the extra 8 bytes are needed.
 			Dim debug As Integer = 4242

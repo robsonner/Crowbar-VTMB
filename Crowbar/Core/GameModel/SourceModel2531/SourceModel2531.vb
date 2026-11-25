@@ -171,6 +171,37 @@ Public Class SourceModel2531
 		Return status
 	End Function
 
+	Public Overrides Function WriteQcFile(ByVal qcPathFileName As String) As AppEnums.StatusMessage
+		Dim status As AppEnums.StatusMessage = StatusMessage.Success
+		Dim stagingPath As String = qcPathFileName + "." + Guid.NewGuid().ToString("N") + ".tmp"
+		Dim previousWriter As StreamWriter = Me.theOutputFileTextWriter
+		Me.theQcPathFileName = qcPathFileName
+		Me.NotifySourceModelProgress(ProgressOptions.WritingFileStarted, qcPathFileName)
+		Try
+			Using writer As New StreamWriter(stagingPath)
+				Me.theOutputFileTextWriter = writer
+				Me.WriteQcFile()
+			End Using
+			If File.Exists(qcPathFileName) Then
+				File.Replace(stagingPath, qcPathFileName, Nothing)
+			Else
+				File.Move(stagingPath, qcPathFileName)
+			End If
+			Me.NotifySourceModelProgress(ProgressOptions.WritingFileFinished, qcPathFileName)
+		Catch ex As Exception
+			status = StatusMessage.Error
+			Me.NotifySourceModelProgress(ProgressOptions.WritingFileFailed, qcPathFileName + ": " + ex.Message)
+		Finally
+			Me.theOutputFileTextWriter = previousWriter
+			Try
+				If File.Exists(stagingPath) Then File.Delete(stagingPath)
+			Catch cleanupError As Exception
+				System.Diagnostics.Debug.WriteLine("QC staging cleanup failed: " + cleanupError.Message)
+			End Try
+		End Try
+		Return status
+	End Function
+
 	Public Overrides Function WritePhysicsMeshSmdFile(ByVal modelOutputPath As String) As AppEnums.StatusMessage
 		Dim status As AppEnums.StatusMessage = StatusMessage.Success
 
@@ -581,14 +612,7 @@ Public Class SourceModel2531
 			qcFile.WriteCollisionModelOrCollisionJointsCommand()
 			qcFile.WriteCollisionTextCommand()
 		Catch ex As Exception
-			Dim debug As Integer = 4242
-			If Me.theOutputFileTextWriter IsNot Nothing Then
-				Me.theOutputFileTextWriter.WriteLine()
-				Me.theOutputFileTextWriter.WriteLine("// ERROR: Exception occurred during WriteQcFile: " + ex.Message)
-				Me.theOutputFileTextWriter.WriteLine("// " + ex.StackTrace.Replace(vbCrLf, vbCrLf + "// "))
-			End If
-			System.Diagnostics.Debug.WriteLine("WriteQcFile Exception: " + ex.ToString())
-		Finally
+			Throw New InvalidDataException("Unable to export v2531 QC: " + ex.Message, ex)
 		End Try
 	End Sub
 
