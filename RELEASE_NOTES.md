@@ -1,5 +1,22 @@
 # Crowbar-VTMB release notes
 
+## v0.74-vtmb.6 - 2026-12-07
+
+Preserve VTMB animation and melee metadata through decompilation and strengthen malformed-model validation.
+
+### Changes since v0.74-vtmb.5
+
+- Export per-animation bone weights, sequence events, independent clip/sequence behavior flags and sequence selection flags.
+- Preserve ordered autolayer references and authored melee metadata in QC exports.
+- Preserve authored bone usage through `$vtmbboneusage` for the paired compiler's include-model workflow.
+- Validate flex records and accumulate VTA contributions targeting the same vertex.
+- Validate MDL/VTX geometry spans and propagate QC export failures instead of reporting successful exports.
+- Update the application version and Windows assembly metadata to `v0.74-vtmb.6` / `0.74.6.0`.
+
+### Migration and validation
+
+Decompile original models into a new folder and use the matching updated native VTMB compiler for the new QC extensions. Existing exports are not repaired automatically. Selected male/Glock and melee workflows have user-reported in-game acceptance; this does not establish full coverage of weapons, rigs, facial animation or LODs. Targeted audit and round-trip evidence is recorded under `docs/open-elysium/` and in the paired compiler's handoffs. Release preparation does not constitute a new runtime test campaign.
+
 ## v0.74-vtmb.5 — 2026-11-14
 
 Fix texture coordinate preservation in VTMB SMD exports.
