@@ -1,5 +1,13 @@
 # Crowbar-VTMB release notes
 
+## v0.74-vtmb.7 - 2026-12-15
+
+- Use short temporary filenames for QC and physics SMD exports to reduce path length while retaining atomic replacement.
+- Handle legacy sequences, empty bodygroup variants and zero-bone clips. Preserve identical skin families and export cloth from compressed vertices.
+- Preserve explicit ragdoll parents and independent roots. QC reports omitted solids that have no matching bone.
+
+Use studiomdl-vtmb 0.2.6 for the new `$vtmbjointparent` directive. An empty parent name declares an independent physics root.
+
 ## v0.74-vtmb.6 - 2026-12-07
 
 This release improves preservation of VTMB animation, melee and bone metadata during decompilation, corrects flex exports, and strengthens validation of malformed model data.

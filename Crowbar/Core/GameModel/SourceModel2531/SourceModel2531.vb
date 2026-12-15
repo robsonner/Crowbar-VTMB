@@ -171,14 +171,23 @@ Public Class SourceModel2531
 		Return status
 	End Function
 
+	' Keep the temporary name short and on the same volume for atomic replacement.
+	Private Shared Function OpenStagingFile(destination As String, ByRef stagingPath As String) As FileStream
+		Dim candidate As String = Path.Combine(Path.GetDirectoryName(destination), Path.GetRandomFileName())
+		Dim stream As New FileStream(candidate, FileMode.CreateNew, FileAccess.Write, FileShare.None)
+		' Only mark the file for cleanup after we have created it ourselves.
+		stagingPath = candidate
+		Return stream
+	End Function
+
 	Public Overrides Function WriteQcFile(ByVal qcPathFileName As String) As AppEnums.StatusMessage
 		Dim status As AppEnums.StatusMessage = StatusMessage.Success
-		Dim stagingPath As String = qcPathFileName + "." + Guid.NewGuid().ToString("N") + ".tmp"
+		Dim stagingPath As String = Nothing
 		Dim previousWriter As StreamWriter = Me.theOutputFileTextWriter
 		Me.theQcPathFileName = qcPathFileName
 		Me.NotifySourceModelProgress(ProgressOptions.WritingFileStarted, qcPathFileName)
 		Try
-			Using writer As New StreamWriter(stagingPath)
+			Using stream As FileStream = OpenStagingFile(qcPathFileName, stagingPath), writer As New StreamWriter(stream)
 				Me.theOutputFileTextWriter = writer
 				Me.WriteQcFile()
 			End Using
@@ -211,10 +220,10 @@ Public Class SourceModel2531
 		Me.thePhyFileDataGeneric.thePhysicsMeshSmdFileName = SourceFileNamesModule.CreatePhysicsSmdFileName(Me.thePhyFileDataGeneric.thePhysicsMeshSmdFileName, Me.theName)
 		physicsMeshPathFileName = Path.Combine(modelOutputPath, Me.thePhyFileDataGeneric.thePhysicsMeshSmdFileName)
 		Me.NotifySourceModelProgress(ProgressOptions.WritingFileStarted, physicsMeshPathFileName)
-		Dim stagingPath As String = physicsMeshPathFileName + "." + Guid.NewGuid().ToString("N") + ".tmp"
+		Dim stagingPath As String = Nothing
 		Dim previousWriter As StreamWriter = Me.theOutputFileTextWriter
 		Try
-			Using writer As New StreamWriter(stagingPath)
+			Using stream As FileStream = OpenStagingFile(physicsMeshPathFileName, stagingPath), writer As New StreamWriter(stream)
 				Me.theOutputFileTextWriter = writer
 				Me.WritePhysicsMeshSmdFile()
 			End Using
