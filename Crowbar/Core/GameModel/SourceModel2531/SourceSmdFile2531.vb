@@ -80,17 +80,32 @@ Public Class SourceSmdFile2531
 		End If
 		Me.theOutputFileStreamWriter.WriteLine(line)
 
+		Dim carrier As Integer = -1
+		If Me.thePhyFileData IsNot Nothing AndAlso Me.theMdlFileData.theBones.Count > 1 AndAlso FindIdentityPhysicsRoot(Me.theMdlFileData) < 0 Then
+			carrier = FindModelSpacePhysicsBoneIndex(Me.theMdlFileData, Me.thePhyFileData)
+		End If
 		For boneIndex As Integer = 0 To Me.theMdlFileData.theBones.Count - 1
-			rotation = MathModule.ToEulerAngles(Me.theMdlFileData.theBones(boneIndex).rotation)
+			Dim bone As SourceMdlBone2531 = Me.theMdlFileData.theBones(boneIndex)
+			Dim position As SourceVector = bone.position
+			rotation = MathModule.ToEulerAngles(bone.rotation)
+			If boneIndex = carrier Then
+				' ConvertToWorldSpace maps the collision SMD pose to clip zero.
+				' Use that exact pose for this carrier so solid-space vertices
+				' already transformed by TransformPhyVertex stay in model space.
+				Dim record As SourceMdlAnimation2531 = Me.theMdlFileData.theAnimationDescs(0).theAnimations(boneIndex)
+				Dim quat As New SourceQuaternion()
+				position = Me.CalcBonePosition(0, 0, bone, record)
+				rotation = Me.CalcBoneRotation(0, 0, bone, record, quat)
+			End If
 
 			line = "    "
 			line += boneIndex.ToString(TheApp.InternalNumberFormat)
 			line += " "
-			line += Me.theMdlFileData.theBones(boneIndex).position.x.ToString("0.000000", TheApp.InternalNumberFormat)
+			line += position.x.ToString("0.000000", TheApp.InternalNumberFormat)
 			line += " "
-			line += Me.theMdlFileData.theBones(boneIndex).position.y.ToString("0.000000", TheApp.InternalNumberFormat)
+			line += position.y.ToString("0.000000", TheApp.InternalNumberFormat)
 			line += " "
-			line += Me.theMdlFileData.theBones(boneIndex).position.z.ToString("0.000000", TheApp.InternalNumberFormat)
+			line += position.z.ToString("0.000000", TheApp.InternalNumberFormat)
 			line += " "
 			line += rotation.x.ToString("0.000000", TheApp.InternalNumberFormat)
 			line += " "
@@ -390,15 +405,18 @@ Public Class SourceSmdFile2531
 		Dim faceSection As SourcePhyConvexMesh
 		Dim phyVertex As SourcePhyVertex
 		Dim aVectorTransformed As SourceVector
-		Dim aSourcePhysCollisionModel As SourcePhyPhysCollisionModel
+		Dim aSourcePhysCollisionModel As SourcePhyPhysCollisionModel = Nothing
 		Dim writtenTriangles As Integer = 0
 
 		Try
 			If Me.thePhyFileData.theSourcePhyCollisionDatas IsNot Nothing Then
+				Dim joints As Dictionary(Of Integer, SourcePhyPhysCollisionModel) = RagdollSolids(Me.theMdlFileData, Me.thePhyFileData)
 				For collisionDataIndex As Integer = 0 To Me.thePhyFileData.theSourcePhyCollisionDatas.Count - 1
 					collisionData = Me.thePhyFileData.theSourcePhyCollisionDatas(collisionDataIndex)
 
-					If Me.thePhyFileData.theSourcePhyPhysCollisionModels IsNot Nothing AndAlso collisionDataIndex < Me.thePhyFileData.theSourcePhyPhysCollisionModels.Count Then
+					If joints IsNot Nothing Then
+						If Not joints.TryGetValue(collisionDataIndex, aSourcePhysCollisionModel) Then Continue For
+					ElseIf Me.thePhyFileData.theSourcePhyPhysCollisionModels IsNot Nothing AndAlso collisionDataIndex < Me.thePhyFileData.theSourcePhyPhysCollisionModels.Count Then
 						aSourcePhysCollisionModel = Me.thePhyFileData.theSourcePhyPhysCollisionModels(collisionDataIndex)
 					Else
 						aSourcePhysCollisionModel = Nothing
@@ -468,10 +486,34 @@ Public Class SourceSmdFile2531
 
 #Region "Private Methods"
 
+	Friend Shared Function SolidBone(data As SourceMdlFileData2531, name As String) As Integer
+		If String.IsNullOrEmpty(name) Then Return -1
+		For i As Integer = 0 To data.theBones.Count - 1
+			If String.Equals(data.theBones(i).theName, name, StringComparison.OrdinalIgnoreCase) Then Return i
+		Next
+		Return -1
+	End Function
+
+	' Keep original PHY indices for both writers. Only a named ragdoll
+	' can lose a joint this way. A single solid need not name a bone.
+	Friend Shared Function RagdollSolids(data As SourceMdlFileData2531, phy As SourcePhyFileData) As Dictionary(Of Integer, SourcePhyPhysCollisionModel)
+		If phy.theSourcePhyCollisionDatas.Count <= 1 OrElse phy.theSourcePhyRagdollConstraintDescs Is Nothing OrElse phy.theSourcePhyRagdollConstraintDescs.Count = 0 Then Return Nothing
+		If phy.theSourcePhyPhysCollisionModels Is Nothing OrElse phy.theSourcePhyPhysCollisionModels.Count <> phy.theSourcePhyCollisionDatas.Count Then Throw New InvalidDataException("Incomplete ragdoll solid table.")
+		Dim result As New Dictionary(Of Integer, SourcePhyPhysCollisionModel)()
+		Dim seen As New HashSet(Of Integer)()
+		For Each solid As SourcePhyPhysCollisionModel In phy.theSourcePhyPhysCollisionModels
+			If solid.theIndex < 0 OrElse solid.theIndex >= phy.theSourcePhyCollisionDatas.Count OrElse Not seen.Add(solid.theIndex) Then Throw New InvalidDataException("Invalid ragdoll solid index.")
+			If SolidBone(data, solid.theName) >= 0 Then result.Add(solid.theIndex, solid)
+		Next
+		If result.Count = 0 Then Throw New InvalidDataException("No ragdoll solid matches the MDL skeleton.")
+		Return result
+	End Function
+
 	Private Function ResolvePhysicsBoneIndex(ByVal hull As SourcePhyConvexMesh, ByVal solid As SourcePhyPhysCollisionModel) As Integer
 		' Resolve explicit names before validating the optional hull index.
-		If solid IsNot Nothing AndAlso Not String.IsNullOrEmpty(solid.theName) AndAlso Me.theMdlFileData.theBoneNameToBoneIndexMap.ContainsKey(solid.theName) Then
-			Return Me.theMdlFileData.theBoneNameToBoneIndexMap(solid.theName)
+		If solid IsNot Nothing Then
+			Dim named As Integer = SolidBone(Me.theMdlFileData, solid.theName)
+			If named >= 0 Then Return named
 		End If
 		If hull.theBoneIndex >= 0 AndAlso hull.theBoneIndex < Me.theMdlFileData.theBones.Count Then Return hull.theBoneIndex
 		' A one-bone prop has exactly one possible skinning target. Do not
@@ -481,13 +523,44 @@ Public Class SourceSmdFile2531
 		' collision rather than an articulated bone. An identity-bind root is
 		' a lossless SMD carrier for that space, only when uniquely determined.
 		If hull.theBoneIndex = -1 AndAlso solid IsNot Nothing AndAlso solid.theOriginIsValid AndAlso solid.theAnglesAreValid Then
-			Dim modelSpaceBone As Integer = FindModelSpacePhysicsBoneIndex(Me.theMdlFileData)
+			Dim modelSpaceBone As Integer = FindModelSpacePhysicsBoneIndex(Me.theMdlFileData, Me.thePhyFileData)
 			If modelSpaceBone >= 0 Then Return modelSpaceBone
 		End If
 		Throw New InvalidDataException("Cannot resolve PHY hull bone index " + hull.theBoneIndex.ToString(TheApp.InternalNumberFormat) + "; no matching solid bone name, unique one-bone target or unambiguous identity-bind model-space carrier.")
 	End Function
 
-	Public Shared Function FindModelSpacePhysicsBoneIndex(ByVal data As SourceMdlFileData2531) As Integer
+	Public Shared Function FindModelSpacePhysicsBoneIndex(ByVal data As SourceMdlFileData2531, Optional phy As SourcePhyFileData = Nothing) As Integer
+		Dim identity As Integer = FindIdentityPhysicsRoot(data)
+		If identity >= 0 OrElse phy Is Nothing Then Return identity
+		' A single unbound collision model is already transformed by the explicit
+		' solid pose. Its SMD weight only transports these world-space coordinates
+		' through the compiler's bind -> first-frame conversion. Never infer a joint.
+		If phy.theSourcePhyCollisionDatas Is Nothing OrElse phy.theSourcePhyCollisionDatas.Count <> 1 Then Return -1
+		If phy.theSourcePhyPhysCollisionModels Is Nothing OrElse phy.theSourcePhyPhysCollisionModels.Count <> 1 Then Return -1
+		' Mod_VCollide does not gate loading on checksum equality. Keep the
+		' existing mismatch warning and require structural evidence below.
+		Dim solid As SourcePhyPhysCollisionModel = phy.theSourcePhyPhysCollisionModels(0)
+		If solid Is Nothing OrElse Not solid.theOriginIsValid OrElse Not solid.theAnglesAreValid Then Return -1
+		If SolidBone(data, solid.theName) >= 0 Then Return -1
+		For Each hull As SourcePhyConvexMesh In phy.theSourcePhyCollisionDatas(0).theConvexMeshes
+			If (hull.flags And 3) = 0 AndAlso hull.theBoneIndex <> -1 Then Return -1
+		Next
+		If data.theAnimationDescs Is Nothing OrElse data.theAnimationDescs.Count = 0 Then Return -1
+		Dim records As List(Of SourceMdlAnimation2531) = data.theAnimationDescs(0).theAnimations
+		If records Is Nothing OrElse records.Count <> data.theBones.Count Then Return -1
+		Dim carrier As Integer = -1
+		For i As Integer = 0 To records.Count - 1
+			Dim bone As SourceMdlBone2531 = data.theBones(i)
+			If bone.parentBoneIndex <> -1 OrElse String.IsNullOrWhiteSpace(bone.theName) OrElse bone.proceduralRuleType <> 0 OrElse records(i) Is Nothing Then Continue For
+			If phy.theSourcePhyEditParamsSection IsNot Nothing AndAlso String.Equals(phy.theSourcePhyEditParamsSection.rootName, bone.theName, StringComparison.OrdinalIgnoreCase) Then Return i
+			' For unbound geometry all eligible roots have the same net identity
+			' transform after writing the collision pose. Choose reproducibly.
+			If carrier < 0 OrElse String.CompareOrdinal(bone.theName, data.theBones(carrier).theName) < 0 Then carrier = i
+		Next
+		Return carrier
+	End Function
+
+	Private Shared Function FindIdentityPhysicsRoot(ByVal data As SourceMdlFileData2531) As Integer
 		Dim candidate As Integer = -1
 		For i As Integer = 0 To data.theBones.Count - 1
 			Dim bone As SourceMdlBone2531 = data.theBones(i)
@@ -559,6 +632,12 @@ Public Class SourceSmdFile2531
 				boneIndexes.Add(0)
 				weights.Add(1.0R)
 				position = aBodyModel.GetVertexPosition(vertexIndex)
+				' Match the float node coordinates stored by the VCLOTH compiler before SMD rounding.
+				If aBodyModel.theClothMesh IsNot Nothing AndAlso aBodyModel.theClothMesh.isDataReady Then
+					position.x = CSng(position.x)
+					position.y = CSng(position.y)
+					position.z = CSng(position.z)
+				End If
 				normal = aBodyModel.GetVertexNormal(vertexIndex)
 				aBodyModel.GetVertexTexCoord(vertexIndex, texCoordU, texCoordV)
 			End If
@@ -588,7 +667,7 @@ Public Class SourceSmdFile2531
 			line += " "
 			line += (1 - texCoordV).ToString("0.000000", TheApp.InternalNumberFormat)
 
-			If aBodyModel.vertexListType = 0 Then
+			If aBodyModel.vertexListType = 0 OrElse (aBodyModel.theClothMesh IsNot Nothing AndAlso aBodyModel.theClothMesh.isDataReady) Then
 				line += " "
 				line += boneIndexes.Count.ToString(TheApp.InternalNumberFormat)
 				For i As Integer = 0 To boneIndexes.Count - 1
@@ -1312,9 +1391,8 @@ Public Class SourceSmdFile2531
 				c3 = aSourcePhysCollisionModel.theOrigin
 				Return MathModule.VectorTransform(aVector, c0, c1, c2, c3)
 			End If
-			If Not String.IsNullOrEmpty(aSourcePhysCollisionModel.theName) AndAlso Me.theMdlFileData.theBoneNameToBoneIndexMap.ContainsKey(aSourcePhysCollisionModel.theName) Then
-				aBone = Me.theMdlFileData.theBones(Me.theMdlFileData.theBoneNameToBoneIndexMap(aSourcePhysCollisionModel.theName))
-			Else
+			' ResolvePhysicsBoneIndex already selected the named bone.
+			If Not String.Equals(aBone.theName, aSourcePhysCollisionModel.theName, StringComparison.OrdinalIgnoreCase) Then
 				aVectorTransformed.x = 1 / 0.0254 * vertex.z
 				aVectorTransformed.y = 1 / 0.0254 * -vertex.x
 				aVectorTransformed.z = 1 / 0.0254 * -vertex.y

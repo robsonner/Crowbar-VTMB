@@ -163,7 +163,7 @@ Public Class SourceQcFile2531
 						aBodyModel = aBodyPart.theModels(modelIndex)
 
 						line = vbTab
-						If aBodyModel.theName = "blank" Then
+						If aBodyModel.theName = "blank" OrElse aBodyModel.IsBlankVariant() OrElse (Me.theMdlFileData.boneCount = 0 AndAlso aBodyModel.meshCount = 0 AndAlso aBodyModel.vertexCount = 0) Then
 							line += "blank"
 						Else
 							aBodyModel.theSmdFileNames(0) = SourceFileNamesModule.CreateBodyGroupSmdFileName(aBodyModel.theSmdFileNames(0), bodyPartIndex, modelIndex, 0, Me.theModelName, Me.theMdlFileData.theBodyParts(bodyPartIndex).theModels(modelIndex).theName)
@@ -1116,6 +1116,7 @@ Public Class SourceQcFile2531
 
 						If aVtxModel.theVtxModelLods IsNot Nothing Then
 							aBodyModel = Me.theMdlFileData.theBodyParts(bodyPartIndex).theModels(modelIndex)
+							If aBodyModel.IsBlankVariant() Then Continue For
 							'If aModel.name(0) = ChrW(0) Then
 							'	Continue For
 							'End If
@@ -1394,6 +1395,10 @@ Public Class SourceQcFile2531
 			Dim processedSkinFamilies As List(Of List(Of Short))
 			If TheApp.Settings.DecompileQcOnlyChangedMaterialsInTextureGroupLinesIsChecked Then
 				processedSkinFamilies = Me.GetSkinFamiliesOfChangedMaterials(Me.theMdlFileData.theSkinFamilies)
+				' Identical families still have distinct skin indices. Keep complete rows when no column changes.
+				If processedSkinFamilies.Count > 1 AndAlso processedSkinFamilies(0).Count = 0 Then
+					processedSkinFamilies = Me.theMdlFileData.theSkinFamilies
+				End If
 			Else
 				processedSkinFamilies = Me.theMdlFileData.theSkinFamilies
 			End If
@@ -1495,7 +1500,20 @@ Public Class SourceQcFile2531
 		line += "$rotdamping "
 		line += Me.thePhyFileData.theSourcePhyPhysCollisionModelMostUsedValues.theRotDamping.ToString("0.######", TheApp.InternalNumberFormat)
 		Me.theOutputFileStreamWriter.WriteLine(line)
+		Dim joints As Dictionary(Of Integer, SourcePhyPhysCollisionModel) = SourceSmdFile2531.RagdollSolids(Me.theMdlFileData, Me.thePhyFileData)
+		Dim retained As New HashSet(Of Integer)()
+		If Me.thePhyFileData.theSourcePhyCollisionDatas.Count > 1 Then
+			For Each joint As SourcePhyPhysCollisionModel In Me.thePhyFileData.theSourcePhyPhysCollisionModels
+				If joints IsNot Nothing AndAlso Not joints.ContainsKey(joint.theIndex) Then Continue For
+				Dim boneIndex As Integer = SourceSmdFile2531.SolidBone(Me.theMdlFileData, joint.theName)
+				If boneIndex >= 0 Then retained.Add(boneIndex)
+			Next
+		End If
 		Dim physicsRootName As String = Me.thePhyFileData.theSourcePhyEditParamsSection.rootName
+		If joints IsNot Nothing AndAlso Not String.IsNullOrWhiteSpace(physicsRootName) AndAlso SourceSmdFile2531.SolidBone(Me.theMdlFileData, physicsRootName) < 0 Then
+			Me.theOutputFileStreamWriter.WriteLine(vbTab & "// WARNING: Omitted missing physics root " & physicsRootName)
+			physicsRootName = ""
+		End If
 		Dim hasUnboundHulls As Boolean = False
 		Dim allHullsUnbound As Boolean = True
 		If Me.thePhyFileData.theSourcePhyCollisionDatas IsNot Nothing AndAlso Me.thePhyFileData.theSourcePhyCollisionDatas.Count = 1 Then
@@ -1507,9 +1525,12 @@ Public Class SourceQcFile2531
 		End If
 		If String.IsNullOrWhiteSpace(physicsRootName) AndAlso hasUnboundHulls AndAlso allHullsUnbound AndAlso Me.thePhyFileData.theSourcePhyPhysCollisionModels IsNot Nothing AndAlso Me.thePhyFileData.theSourcePhyPhysCollisionModels.Count = 1 Then
 			Dim solid As SourcePhyPhysCollisionModel = Me.thePhyFileData.theSourcePhyPhysCollisionModels(0)
-			If solid.theOriginIsValid AndAlso solid.theAnglesAreValid AndAlso (String.IsNullOrEmpty(solid.theName) OrElse Not Me.theMdlFileData.theBoneNameToBoneIndexMap.ContainsKey(solid.theName)) Then
-				Dim modelSpaceBone As Integer = SourceSmdFile2531.FindModelSpacePhysicsBoneIndex(Me.theMdlFileData)
-				If modelSpaceBone >= 0 Then physicsRootName = Me.theMdlFileData.theBones(modelSpaceBone).theName
+			If solid.theOriginIsValid AndAlso solid.theAnglesAreValid AndAlso SourceSmdFile2531.SolidBone(Me.theMdlFileData, solid.theName) < 0 Then
+				Dim modelSpaceBone As Integer = SourceSmdFile2531.FindModelSpacePhysicsBoneIndex(Me.theMdlFileData, Me.thePhyFileData)
+				If modelSpaceBone >= 0 Then
+					physicsRootName = Me.theMdlFileData.theBones(modelSpaceBone).theName
+					Me.theOutputFileStreamWriter.WriteLine(vbTab & "// WARNING: Unbound collision solid exported using a model-space SMD carrier.")
+				End If
 			End If
 		End If
 		If Not String.IsNullOrWhiteSpace(physicsRootName) Then
@@ -1542,6 +1563,10 @@ Public Class SourceQcFile2531
 		For i As Integer = 0 To Me.thePhyFileData.theSourcePhyPhysCollisionModels.Count - 1
 			Dim aSourcePhysCollisionModel As SourcePhyPhysCollisionModel
 			aSourcePhysCollisionModel = Me.thePhyFileData.theSourcePhyPhysCollisionModels(i)
+			If joints IsNot Nothing AndAlso Not joints.ContainsKey(aSourcePhysCollisionModel.theIndex) Then
+				Me.theOutputFileStreamWriter.WriteLine(vbTab & "// WARNING: Omitted ragdoll solid and linked constraints. No MDL bone named " & aSourcePhysCollisionModel.theName)
+				Continue For
+			End If
 
 			line = ""
 			Me.theOutputFileStreamWriter.WriteLine(line)
@@ -1585,9 +1610,29 @@ Public Class SourceQcFile2531
 				Me.theOutputFileStreamWriter.WriteLine(line)
 			End If
 
-			If Me.thePhyFileData.theSourcePhyRagdollConstraintDescs.ContainsKey(aSourcePhysCollisionModel.theIndex) Then
-				Dim aConstraint As SourcePhyRagdollConstraint
-				aConstraint = Me.thePhyFileData.theSourcePhyRagdollConstraintDescs(aSourcePhysCollisionModel.theIndex)
+			Dim aConstraint As SourcePhyRagdollConstraint = Nothing
+			Me.thePhyFileData.theSourcePhyRagdollConstraintDescs.TryGetValue(aSourcePhysCollisionModel.theIndex, aConstraint)
+			If aConstraint IsNot Nothing AndAlso joints IsNot Nothing AndAlso Not joints.ContainsKey(aConstraint.theParentIndex) Then
+				Me.theOutputFileStreamWriter.WriteLine(vbTab & "// WARNING: Omitted constraint with missing parent for " & aSourcePhysCollisionModel.theName)
+				aConstraint = Nothing
+			End If
+
+			' Only an explicit constraint attaches a PHY solid to another solid.
+			Dim childBone As Integer = SourceSmdFile2531.SolidBone(Me.theMdlFileData, aSourcePhysCollisionModel.theName)
+			If retained.Contains(childBone) Then
+				Dim ancestor As Integer = Me.theMdlFileData.theBones(childBone).parentBoneIndex
+				Dim depth As Integer = 0
+				While ancestor >= 0 AndAlso Not retained.Contains(ancestor)
+					depth += 1
+					If depth > Me.theMdlFileData.theBones.Count Then Throw New InvalidDataException("Cyclic ragdoll bone hierarchy.")
+					ancestor = Me.theMdlFileData.theBones(ancestor).parentBoneIndex
+				End While
+				Dim parentName As String = If(aConstraint Is Nothing, "", joints(aConstraint.theParentIndex).theName)
+				If ancestor <> SourceSmdFile2531.SolidBone(Me.theMdlFileData, parentName) Then
+					Me.theOutputFileStreamWriter.WriteLine(vbTab & "$vtmbjointparent """ & aSourcePhysCollisionModel.theName & """ """ & parentName & """")
+				End If
+			End If
+			If aConstraint IsNot Nothing Then
 				line = vbTab
 				line += "$jointconstrain """
 				line += aSourcePhysCollisionModel.theName
@@ -1627,15 +1672,16 @@ Public Class SourceQcFile2531
 			Me.theOutputFileStreamWriter.WriteLine(line)
 		Else
 			For Each aSourcePhyCollisionPair As SourcePhyCollisionPair In Me.thePhyFileData.theSourcePhyCollisionPairs
+				If joints IsNot Nothing AndAlso (Not joints.ContainsKey(aSourcePhyCollisionPair.obj0) OrElse Not joints.ContainsKey(aSourcePhyCollisionPair.obj1)) Then Continue For
 				line = vbTab
 				line += "$jointcollide"
 				line += " "
 				line += """"
-				line += Me.thePhyFileData.theSourcePhyPhysCollisionModels(aSourcePhyCollisionPair.obj0).theName
+				line += If(joints Is Nothing, Me.thePhyFileData.theSourcePhyPhysCollisionModels(aSourcePhyCollisionPair.obj0), joints(aSourcePhyCollisionPair.obj0)).theName
 				line += """"
 				line += " "
 				line += """"
-				line += Me.thePhyFileData.theSourcePhyPhysCollisionModels(aSourcePhyCollisionPair.obj1).theName
+				line += If(joints Is Nothing, Me.thePhyFileData.theSourcePhyPhysCollisionModels(aSourcePhyCollisionPair.obj1), joints(aSourcePhyCollisionPair.obj1)).theName
 				line += """"
 				Me.theOutputFileStreamWriter.WriteLine(line)
 			Next

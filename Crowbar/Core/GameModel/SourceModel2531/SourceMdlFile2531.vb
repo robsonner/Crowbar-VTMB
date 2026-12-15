@@ -153,6 +153,7 @@ Public Class SourceMdlFile2531
 
 	Public Sub ReadBones()
 		Me.CheckTableSpan(0, Me.theMdlFileData.boneOffset, Me.theMdlFileData.boneCount, 160, "MDL bone table")
+		If Me.theMdlFileData.boneCount = 0 Then Me.theMdlFileData.theBones = New List(Of SourceMdlBone2531)()
 		If Me.theMdlFileData.boneCount > 0 Then
 			Dim boneInputFileStreamPosition As Long
 			Dim inputFileStreamPosition As Long
@@ -644,8 +645,14 @@ Public Class SourceMdlFile2531
 					'	Me.ReadPoseKeys(seqInputFileStreamPosition, aSeqDesc)
 					'End If
 					Me.ReadEvents(seqInputFileStreamPosition, aSequence)
-					Me.ReadAutoLayers(seqInputFileStreamPosition, aSequence)
-					Me.ReadMelee(seqInputFileStreamPosition, aSequence)
+					If HasLegacyEmptySequenceTail(aSequence, seqInputFileStreamPosition) Then
+						aSequence.autoLayerCount = 0
+						aSequence.theAutoLayers = New List(Of Integer)()
+						aSequence.theMelee = Nothing
+					Else
+						Me.ReadAutoLayers(seqInputFileStreamPosition, aSequence)
+						Me.ReadMelee(seqInputFileStreamPosition, aSequence)
+					End If
 					'If Me.theMdlFileData.boneCount > 0 AndAlso aSeqDesc.weightOffset > 0 Then
 					'	Me.ReadMdlAnimBoneWeights(seqInputFileStreamPosition, aSeqDesc)
 					'End If
@@ -672,6 +679,22 @@ Public Class SourceMdlFile2531
 			End Try
 		End If
 	End Sub
+
+	' Some empty tails repeat the end-of-table cursor in both count/offset
+	' slots. Only accept the complete sentinel pattern, never a bad target alone.
+	Private Function HasLegacyEmptySequenceTail(seq As SourceMdlSequenceDesc2531, position As Long) As Boolean
+		Dim cursor As Long = CLng(Me.theMdlFileData.localSequenceOffset) + CLng(Me.theMdlFileData.localSequenceCount) * 764 - position
+		If seq.eventCount <> 0 OrElse seq.eventOffset <> cursor OrElse seq.autoLayerCount <> cursor OrElse seq.autoLayerOffset <> cursor Then Return False
+		If seq.test03 <> 0 OrElse seq.ikLockCount <> cursor + 4 OrElse seq.ikLockOffset <> cursor + 4 OrElse seq.keyValueSize <> 0 OrElse seq.keyValueOffset <> 0 Then Return False
+		If seq.unknown02 <> 0 OrElse seq.unknown03 <> 0 OrElse position + cursor + 4 > Me.theInputFileReader.BaseStream.Length Then Return False
+		For Each sentinel As Integer In seq.unknown04
+			If sentinel <> -1 Then Return False
+		Next
+		For Each value As Double In seq.unknown05
+			If value <> 0 Then Return False
+		Next
+		Return True
+	End Function
 
 	Private Function MeleeSpan(ByVal base As Long, ByVal offset As Integer, ByVal count As Integer, ByVal stride As Integer) As Long
 		If count = 0 Then Return base ' An unused offset is not dereferenced.
@@ -2605,7 +2628,7 @@ Public Class SourceMdlFile2531
 			cloth.isDataReady = False
 			Dim h As SourceMdlClothHeader2531 = cloth.header
 			If model.unknown03(0) <> 1 Then Throw New InvalidDataException("Multiple cloth instances are not supported by VCLOTH version 1.")
-			If model.vertexListType <> 0 OrElse model.theVertexesType0 Is Nothing OrElse model.theVertexesType0.Count <> model.vertexCount Then Throw New InvalidDataException("VCLOTH export requires a complete Type 0 vertex table.")
+			If model.GetVertexCount() <> model.vertexCount Then Throw New InvalidDataException("VCLOTH export requires a complete vertex table.")
 			If h.numNodes <= 0 OrElse h.numNodes > &H8000 OrElse h.numFixedNodes < 0 OrElse h.numFixedNodes > h.numNodes OrElse h.numFreeNodes <> h.numNodes - h.numFixedNodes Then Throw New InvalidDataException("Invalid cloth node partition.")
 			If cloth.theNodeMeshVertexIndices Is Nothing OrElse cloth.theNodeMeshVertexIndices.Count <> h.numNodes Then Throw New InvalidDataException("Incomplete cloth node references.")
 			For Each vertex As UShort In cloth.theNodeMeshVertexIndices
@@ -2852,6 +2875,10 @@ Public Class SourceMdlFile2531
 	End Sub
 
 	Private Sub ReadAnimations(ByVal animationDescInputFileStreamPosition As Long, ByVal anAnimationDesc As SourceMdlAnimationDesc2531)
+		If Me.theMdlFileData.boneCount = 0 Then
+			anAnimationDesc.theAnimations = New List(Of SourceMdlAnimation2531)()
+			Return
+		End If
 		If Me.theMdlFileData.boneCount > 0 AndAlso anAnimationDesc.animOffset <> 0 Then
 			Dim animationInputFileStreamPosition As Long
 			Dim inputFileStreamPosition As Long

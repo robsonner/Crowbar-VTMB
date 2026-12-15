@@ -520,6 +520,10 @@ Public Class SourcePhyFile
 			Me.thePhyFileData.theSourcePhyRagdollConstraintDescs = New SortedList(Of Integer, SourcePhyRagdollConstraint)()
 			Do
 				aSourceRagdollConstraintDesc = New SourcePhyRagdollConstraint()
+				' A blank separator must not turn later constrained solids into roots.
+				While Me.theInputFileReader.PeekChar() = 10 OrElse Me.theInputFileReader.PeekChar() = 13
+					Me.theInputFileReader.ReadChar()
+				End While
 				tempStreamOffset = Me.theInputFileReader.BaseStream.Position
 				line = FileManager.ReadTextLine(Me.theInputFileReader)
 				If line Is Nothing OrElse line <> "ragdollconstraint {" Then

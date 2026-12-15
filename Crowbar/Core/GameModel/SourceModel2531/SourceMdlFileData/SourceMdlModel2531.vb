@@ -115,6 +115,10 @@ Public Class SourceMdlModel2531
 	Public Const VLIST_TYPE_UNSKINNED As Integer = &H1
 	Public Const VLIST_TYPE_COMPRESSED As Integer = &H2
 
+	Public Function IsBlankVariant() As Boolean
+		Return meshCount = 0 AndAlso vertexCount = 0 AndAlso (String.IsNullOrWhiteSpace(theName) OrElse theName = "blank" OrElse name(0) = ChrW(0))
+	End Function
+
 	Public Function GetVertexCount() As Integer
 		If Me.vertexListType = VLIST_TYPE_SKINNED Then
 			Return If(Me.theVertexesType0 Is Nothing, 0, Me.theVertexesType0.Count)

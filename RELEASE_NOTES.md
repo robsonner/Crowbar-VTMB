@@ -2,20 +2,40 @@
 
 ## v0.74-vtmb.6 - 2026-12-07
 
-Preserve VTMB animation and melee metadata through decompilation and strengthen malformed-model validation.
+This release improves preservation of VTMB animation, melee and bone metadata during decompilation, corrects flex exports, and strengthens validation of malformed model data.
 
 ### Changes since v0.74-vtmb.5
 
-- Export per-animation bone weights, sequence events, independent clip/sequence behavior flags and sequence selection flags.
-- Preserve ordered autolayer references and authored melee metadata in QC exports.
-- Preserve authored bone usage through `$vtmbboneusage` for the paired compiler's include-model workflow.
-- Validate flex records and accumulate VTA contributions targeting the same vertex.
-- Validate MDL/VTX geometry spans and propagate QC export failures instead of reporting successful exports.
+- Preserve per-animation bone weights used to control which bones an animation affects.
+- Preserve sequence animation events, including their cycle, type and options.
+- Preserve clip and sequence behavior flags independently, including sequence selection flags.
+- Export ordered autolayer references so the updated compiler can reconstruct layered animations.
+- Preserve authored melee metadata, including contact geometry, reaction names, attack ranges, buttons and combo fields.
+- Export authored bone usage through `$vtmbboneusage` for the updated compiler's include-model workflow.
+- Validate flex records and correctly accumulate multiple VTA contributions affecting the same vertex.
+- Strengthen MDL/VTX geometry range validation and report QC export failures instead of treating incomplete exports as successful.
 - Update the application version and Windows assembly metadata to `v0.74-vtmb.6` / `0.74.6.0`.
 
-### Migration and validation
+### Compatibility and updating your models
 
-Decompile original models into a new folder and use the matching updated native VTMB compiler for the new QC extensions. Existing exports are not repaired automatically. Selected male/Glock and melee workflows have user-reported in-game acceptance; this does not establish full coverage of weapons, rigs, facial animation or LODs. Targeted audit and round-trip evidence is recorded under `docs/open-elysium/` and in the paired compiler's handoffs. Release preparation does not constitute a new runtime test campaign.
+- **An updated native `studiomdl_vtmb` compiler is required** to recompile the new QC extensions. Older compilers may reject these commands or fail to preserve the corresponding behavior.
+- Decompile the **original model** again into a new folder, then compile the newly exported sources with the matching updated compiler.
+- Previously exported files do not receive these corrections automatically. Keep authored changes separately when re-exporting.
+- Existing UV, skinning, bone-rotation, PHY and VCLOTH corrections remain included.
+
+### Installation
+
+Download and extract **Crowbar-VTMB_v0.74-vtmb.6.zip** into a writable folder, then run **CrowbarVTMB.exe**. Requires Windows and **.NET Framework 4.8**.
+
+The compiler and Blender add-on are distributed separately.
+
+### Validation and limitations
+
+The Release/x86 build targeting .NET Framework 4.8 completed successfully. Targeted metadata and round-trip checks were performed during development. Selected male/Glock and melee workflows have user-reported in-game acceptance with the paired compiler.
+
+This does not establish exhaustive coverage of every weapon, skeleton, animation combination or LOD. Complete facial deformation fidelity and arbitrary-model compatibility are not claimed.
+
+**Full changelog:** https://github.com/robsonner/Crowbar-VTMB/compare/v0.74-vtmb.5...v0.74-vtmb.6
 
 ## v0.74-vtmb.5 — 2026-11-14
 

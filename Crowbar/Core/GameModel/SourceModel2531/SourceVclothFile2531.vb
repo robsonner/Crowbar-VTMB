@@ -64,11 +64,15 @@ Public Class SourceVclothFile2531
 		Next
 		Dim vertices As New List(Of Object)()
 		For index As Integer = 0 To model.vertexCount - 1
-			Dim vertex As SourceMdlType0Vertex2531 = model.theVertexesType0(index)
+			Dim u, v As Double
+			model.GetVertexTexCoord(index, u, v)
+			' Unskinned REF corners use the root bone at full weight in the SMD writer.
+			Dim weights As List(Of Object) = If(model.vertexListType = 0, Skin(model.theVertexesType0(index), data),
+				New List(Of Object) From {New Dictionary(Of String, Object) From {{"bone", 0}, {"weight_byte", 255}}})
 			Dim exported As Object = Nothing
 			Dim corner As String = Nothing
 			If corners.TryGetValue(index, corner) Then exported = ExportedCorner(corner)
-			vertices.Add(New Dictionary(Of String, Object) From {{"id", index}, {"source_position", Vec(vertex.position)}, {"source_normal", Vec(vertex.normal)}, {"source_uv", New Double() {vertex.texCoordU, vertex.texCoordV}}, {"skinning", Skin(vertex, data)}, {"exported", exported}})
+			vertices.Add(New Dictionary(Of String, Object) From {{"id", index}, {"source_position", Vec(model.GetVertexPosition(index))}, {"source_normal", Vec(model.GetVertexNormal(index))}, {"source_uv", New Double() {u, v}}, {"skinning", weights}, {"exported", exported}})
 		Next
 		Dim bones As New List(Of Object)()
 		For index As Integer = 0 To data.theBones.Count - 1
@@ -78,7 +82,7 @@ Public Class SourceVclothFile2531
 		Dim nodes As New List(Of Object)()
 		For node As Integer = 0 To cloth.header.numNodes - 1
 			Dim vertex As Integer = cloth.theNodeMeshVertexIndices(node)
-			nodes.Add(New Dictionary(Of String, Object) From {{"id", node}, {"fixed", node < cloth.header.numFixedNodes}, {"reference_vertex", vertex}, {"position", Vec(model.theVertexesType0(vertex).position)}})
+			nodes.Add(New Dictionary(Of String, Object) From {{"id", node}, {"fixed", node < cloth.header.numFixedNodes}, {"reference_vertex", vertex}, {"position", Vec(model.GetVertexPosition(vertex))}})
 		Next
 		Dim meshes As New List(Of Object)()
 		For meshIndex As Integer = 0 To model.theMeshes.Count - 1
