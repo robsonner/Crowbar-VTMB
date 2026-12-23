@@ -1852,7 +1852,36 @@ Public Class SourceQcFile2531
 			If needsWeights Then command &= " weightlist """ & maskName & """"
 			command &= " vtmbanimflags " & (clip.flags And VtmbBehaviorFlagMask).ToString(TheApp.InternalNumberFormat)
 			Me.WriteUnsupportedBehaviorFlags(clip.flags, "animation " & clip.theName, VtmbBehaviorFlagMask)
-			Me.theOutputFileStreamWriter.WriteLine(command)
+			Dim walkLines As New List(Of String)()
+			If clip.frameCount > 1 AndAlso clip.theMovements IsNot Nothing AndAlso clip.theMovements.Count > 0 Then
+				For Each aMovement As SourceMdlMovement In clip.theMovements
+					Dim flagsText As String = ""
+					If (aMovement.motionFlags And SourceMdlMovement.STUDIO_X) > 0 Then flagsText &= " X"
+					If (aMovement.motionFlags And SourceMdlMovement.STUDIO_Y) > 0 Then flagsText &= " Y"
+					If (aMovement.motionFlags And SourceMdlMovement.STUDIO_Z) > 0 Then flagsText &= " Z"
+					If (aMovement.motionFlags And SourceMdlMovement.STUDIO_XR) > 0 Then flagsText &= " XR"
+					If (aMovement.motionFlags And SourceMdlMovement.STUDIO_YR) > 0 Then flagsText &= " YR"
+					If (aMovement.motionFlags And SourceMdlMovement.STUDIO_ZR) > 0 Then flagsText &= " ZR"
+					If (aMovement.motionFlags And SourceMdlMovement.STUDIO_LX) > 0 Then flagsText &= " LX"
+					If (aMovement.motionFlags And SourceMdlMovement.STUDIO_LY) > 0 Then flagsText &= " LY"
+					If (aMovement.motionFlags And SourceMdlMovement.STUDIO_LZ) > 0 Then flagsText &= " LZ"
+					If (aMovement.motionFlags And SourceMdlMovement.STUDIO_LXR) > 0 Then flagsText &= " LXR"
+					If (aMovement.motionFlags And SourceMdlMovement.STUDIO_LYR) > 0 Then flagsText &= " LYR"
+					If (aMovement.motionFlags And SourceMdlMovement.STUDIO_LZR) > 0 Then flagsText &= " LZR"
+					If flagsText.Length > 0 Then
+						walkLines.Add(vbTab & "walkframe " & aMovement.endframeIndex.ToString(TheApp.InternalNumberFormat) & flagsText)
+					End If
+				Next
+			End If
+			If walkLines.Count > 0 Then
+				Me.theOutputFileStreamWriter.WriteLine(command & " {")
+				For Each walkLine As String In walkLines
+					Me.theOutputFileStreamWriter.WriteLine(walkLine)
+				Next
+				Me.theOutputFileStreamWriter.WriteLine("}")
+			Else
+				Me.theOutputFileStreamWriter.WriteLine(command)
+			End If
 		Next
 	End Sub
 

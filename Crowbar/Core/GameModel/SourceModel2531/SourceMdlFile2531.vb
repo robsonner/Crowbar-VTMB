@@ -934,6 +934,7 @@ Public Class SourceMdlFile2531
 					End If
 
 					Me.ReadAnimations(animationDescInputFileStreamPosition, anAnimationDesc)
+					Me.ReadMdlMovements(animationDescInputFileStreamPosition, anAnimationDesc)
 
 					Me.theInputFileReader.BaseStream.Seek(inputFileStreamPosition, SeekOrigin.Begin)
 				Next
@@ -946,6 +947,49 @@ Public Class SourceMdlFile2531
 				Dim debug As Integer = 4242
 			End Try
 		End If
+	End Sub
+
+	Private Sub ReadMdlMovements(ByVal animInputFileStreamPosition As Long, ByVal anAnimationDesc As SourceMdlAnimationDesc2531)
+		If anAnimationDesc.movementCount <= 0 OrElse anAnimationDesc.movementOffset <= 0 Then
+			Return
+		End If
+
+		Dim fileOffsetStart As Long = animInputFileStreamPosition + anAnimationDesc.movementOffset
+		Dim byteLength As Long = CLng(anAnimationDesc.movementCount) * 44L
+		If fileOffsetStart < 0 OrElse fileOffsetStart + byteLength > Me.theInputFileReader.BaseStream.Length Then
+			Return
+		End If
+
+		Try
+			Me.theInputFileReader.BaseStream.Seek(fileOffsetStart, SeekOrigin.Begin)
+			anAnimationDesc.theMovements = New List(Of SourceMdlMovement)(anAnimationDesc.movementCount)
+			For j As Integer = 0 To anAnimationDesc.movementCount - 1
+				Dim aMovement As New SourceMdlMovement()
+				aMovement.endframeIndex = Me.theInputFileReader.ReadInt32()
+				aMovement.motionFlags = Me.theInputFileReader.ReadInt32()
+				aMovement.v0 = Me.theInputFileReader.ReadSingle()
+				aMovement.v1 = Me.theInputFileReader.ReadSingle()
+				aMovement.angle = Me.theInputFileReader.ReadSingle()
+
+				aMovement.vector = New SourceVector()
+				aMovement.vector.x = Me.theInputFileReader.ReadSingle()
+				aMovement.vector.y = Me.theInputFileReader.ReadSingle()
+				aMovement.vector.z = Me.theInputFileReader.ReadSingle()
+				aMovement.position = New SourceVector()
+				aMovement.position.x = Me.theInputFileReader.ReadSingle()
+				aMovement.position.y = Me.theInputFileReader.ReadSingle()
+				aMovement.position.z = Me.theInputFileReader.ReadSingle()
+
+				anAnimationDesc.theMovements.Add(aMovement)
+			Next
+
+			Dim fileOffsetEnd As Long = Me.theInputFileReader.BaseStream.Position - 1
+			Me.theMdlFileData.theFileSeekLog.Add(fileOffsetStart, fileOffsetEnd, "anAnimationDesc.theMovements " + anAnimationDesc.theMovements.Count.ToString())
+			Me.theMdlFileData.theFileSeekLog.LogToEndAndAlignToNextStart(Me.theInputFileReader, fileOffsetEnd, 4, "anAnimationDesc.theMovements alignment")
+		Catch ex As Exception
+			anAnimationDesc.theMovements = Nothing
+			Dim debug As Integer = 4242
+		End Try
 	End Sub
 
 	Public Sub ReadTextures()

@@ -152,13 +152,7 @@ Public Class SourceSmdFile2531
 				boneIndex = Me.theAnimationFrameLines.Keys(i)
 				aFrameLine = Me.theAnimationFrameLines.Values(i)
 
-				position.x = aFrameLine.position.x
-				position.y = aFrameLine.position.y
-				position.z = aFrameLine.position.z
-
-				rotation.x = aFrameLine.rotation.x
-				rotation.y = aFrameLine.rotation.y
-				rotation.z = aFrameLine.rotation.z
+				Me.AdjustPositionAndRotationByPiecewiseMovement(frameIndex, boneIndex, anAnimationDesc.theMovements, aFrameLine.position, aFrameLine.rotation, position, rotation)
 
 				line = "    "
 				line += boneIndex.ToString(TheApp.InternalNumberFormat)
@@ -867,6 +861,60 @@ Public Class SourceSmdFile2531
 	'	}
 	'
 	'}
+	Private Sub AdjustPositionAndRotationByPiecewiseMovement(ByVal frameIndex As Integer, ByVal boneIndex As Integer, ByVal movements As List(Of SourceMdlMovement), ByVal iPosition As SourceVector, ByVal iRotation As SourceVector, ByRef oPosition As SourceVector, ByRef oRotation As SourceVector)
+		oPosition.x = iPosition.x
+		oPosition.y = iPosition.y
+		oPosition.z = iPosition.z
+		oRotation.x = iRotation.x
+		oRotation.y = iRotation.y
+		oRotation.z = iRotation.z
+
+		Dim aBone As SourceMdlBone2531 = Me.theMdlFileData.theBones(boneIndex)
+		If aBone.parentBoneIndex <> -1 OrElse movements Is Nothing OrElse movements.Count = 0 OrElse frameIndex <= 0 Then
+			Return
+		End If
+
+		Dim previousFrameIndex As Integer = 0
+		Dim vecPos As New SourceVector()
+		Dim yawRadians As Double = 0.0
+
+		For Each aMovement As SourceMdlMovement In movements
+			If aMovement.endframeIndex <= previousFrameIndex Then
+				Continue For
+			End If
+			If frameIndex <= aMovement.endframeIndex Then
+				Dim f As Double = CDbl(frameIndex - previousFrameIndex) / CDbl(aMovement.endframeIndex - previousFrameIndex)
+				Dim d As Double = aMovement.v0 * f + 0.5 * (aMovement.v1 - aMovement.v0) * f * f
+				vecPos.x += d * aMovement.vector.x
+				vecPos.y += d * aMovement.vector.y
+				vecPos.z += d * aMovement.vector.z
+				yawRadians = yawRadians * (1.0 - f) + MathModule.DegreesToRadians(aMovement.angle) * f
+				Exit For
+			Else
+				previousFrameIndex = aMovement.endframeIndex
+				vecPos.x = aMovement.position.x
+				vecPos.y = aMovement.position.y
+				vecPos.z = aMovement.position.z
+				yawRadians = MathModule.DegreesToRadians(aMovement.angle)
+			End If
+		Next
+
+		If yawRadians <> 0.0 Then
+			Dim cosYaw As Double = Math.Cos(yawRadians)
+			Dim sinYaw As Double = Math.Sin(yawRadians)
+			Dim rx As Double = iPosition.x * cosYaw - iPosition.y * sinYaw
+			Dim ry As Double = iPosition.x * sinYaw + iPosition.y * cosYaw
+			oPosition.x = rx + vecPos.x
+			oPosition.y = ry + vecPos.y
+			oPosition.z = iPosition.z + vecPos.z
+			oRotation.z = iRotation.z + yawRadians
+		Else
+			oPosition.x = iPosition.x + vecPos.x
+			oPosition.y = iPosition.y + vecPos.y
+			oPosition.z = iPosition.z + vecPos.z
+		End If
+	End Sub
+
 	Private Sub CalcAnimation(ByVal aSequenceDesc As SourceMdlSequenceDesc2531, ByVal anAnimationDesc As SourceMdlAnimationDesc2531, ByVal frameIndex As Integer)
 		Dim s As Double
 		Dim aBone As SourceMdlBone2531

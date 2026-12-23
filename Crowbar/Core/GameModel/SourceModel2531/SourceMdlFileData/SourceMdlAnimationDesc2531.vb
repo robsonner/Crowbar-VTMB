@@ -50,6 +50,7 @@
 
 
 	Public theAnimations As List(Of SourceMdlAnimation2531)
+	Public theMovements As List(Of SourceMdlMovement)
 	'Public theName As String
 
 End Class

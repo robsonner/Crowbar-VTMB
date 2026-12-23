@@ -1,5 +1,14 @@
 # Crowbar-VTMB release notes
 
+## v0.74-vtmb.8 - 2026-12-23
+
+- Read 44-byte `mstudiomovement_t` piecewise root-motion records from v2531 animation descriptors.
+- Restore piecewise root translation and yaw rotation (`LZR`) into decompiled animation SMDs (`AdjustPositionAndRotationByPiecewiseMovement`), skipping non-monotonic records and clearing partial data on read errors.
+- Export `walkframe <endframe> <axes...>` directives into `$animation` QC blocks for multi-frame clips with recognized motion flags.
+- Remove committed `.sha256` files from the repository and ignore `*.sha256`.
+
+Use `studiomdl-vtmb 0.2.7` (or the matching Open Elysium `studiomdl`) to recompile piecewise `walkframe` root motion cleanly.
+
 ## v0.74-vtmb.7 - 2026-12-15
 
 - Use short temporary filenames for QC and physics SMD exports to reduce path length while retaining atomic replacement.
